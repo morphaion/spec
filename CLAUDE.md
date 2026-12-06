@@ -16,8 +16,9 @@ Status: version 0.1, a proposal open for feedback.
 
 1. `docs/whitepaper.md`: the white paper (problem, model, examples, architecture, prior art, formal appendix)
 2. `docs/model.md`: the full specification (every concept, relation type, axiom, pattern, derivation rule)
-3. `docs/roadmap.md`: open decisions and next steps
-4. `agent-workbench/sessions/`: handoff notes from earlier sessions, newest first
+3. `docs/language.md`: the Morph language for writing definitions as code (draft)
+4. `docs/roadmap.md`: decisions, open questions and next steps
+5. `agent-workbench/sessions/`: handoff notes from earlier sessions, newest first
 
 ## The model in brief
 
@@ -46,7 +47,7 @@ Releases are tagged `v0.1`, `v0.2`, … so the white paper can be cited by versi
 ```
 README.md          overview for visitors
 CLAUDE.md          this file
-docs/              whitepaper.md, model.md, roadmap.md
+docs/              whitepaper.md, model.md, language.md, roadmap.md
 brand/             logo (SVG, PNG 512/1024)
 agent-workbench/   working area for AI agents (see its README)
 ```

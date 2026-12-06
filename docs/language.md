@@ -1,0 +1,513 @@
+# The Morph language
+
+Design draft, version 0.1. Status: proposal.
+
+Morph is the language for writing Morphaion definitions as code: types, rules, requirements, processes, boards and change requests. Its goal is to describe processes mathematically and to manage them from that same description. Every construct has a formal meaning (section 8); a compiler checks a set of `.morph` files against the model, verifies properties such as process soundness, and turns them into the model's own events. Nothing in Morph adds new concepts; it is a writing surface for the concepts in [`model.md`](model.md).
+
+> Morphaion as code: define the system the way infrastructure is defined with Terraform and policy with Rego.
+
+## 1. Why a language
+
+- **Precise.** Every line has one meaning. A missing reference, a wrong type or two conflicting rules are caught before anything is recorded.
+- **Compact.** For agents, a Morph listing carries the same facts as prose in far fewer tokens and with no ambiguity. Context given to an agent is a Morph rendering of the relevant slice of the model.
+- **Reviewable.** A change to a process is a diff; its review is a pull request. People and agents already work this way.
+- **Round-trip.** The current model can be rendered back as Morph. Code and model never drift: the model is the truth, Morph is how it is written and read.
+
+## 2. Design principles
+
+1. **Declarative.** Morph says what must be true, never how to do it. There are no loops, no assignments and no user-defined functions.
+2. **Total.** Every expression terminates and can be analysed statically, like Datalog.
+3. **Typed.** Every name resolves to a type in the model. Units are types: `48h`, `10_000 EUR`, `v4`.
+4. **Reads like prose.** Keywords are plain English words, and only English: there are no localized keywords. A domain expert should be able to read a rule aloud.
+5. **One way to say a thing.** A canonical formatter (`morph fmt`) fixes layout, so diffs show only meaning.
+6. **Definitions are code, running work is data.** Types, rules, processes and boards are written in Morph. Individual orders, claims or votes are events; Morph only renders them for reading.
+
+## 3. A tour
+
+### Types
+
+```
+type Payment : Component {
+  amount:    Money
+  initiator: Actor
+  lifecycle  draft -> ready -> active -> deprecated
+}
+
+enum Severity { minor, major, critical }
+```
+
+A `type` compiles to a `TypeDefined` (or `TypeRevised`) event. `lifecycle` lists states and allowed transitions; guards and roles are added with `transition` blocks when needed:
+
+```
+type Claim : Request {
+  amount: Money
+  lifecycle draft -> submitted -> assessed -> paid
+  transition assessed -> paid {
+    by       role(ClaimsLead)
+    requires assessment.done, fraud_check.passed
+  }
+}
+```
+
+### Rules
+
+```
+rule SecondApproval on Payment {
+  when    amount > limits.daily
+  require approvals(distinct from initiator) >= 2
+  because "2025 audit finding"
+  source  doc("audit-2025")
+}
+```
+
+A `rule` is Knowledge of the *rule* kind plus the standing Requirement that enforces it. `because` keeps the human rationale next to the logic. A rule written by an agent compiles to `KnowledgeProposed`, never to an approved rule.
+
+### Properties
+
+Properties are the fields of a type. An `enum` field takes one of a fixed set of values; `open` allows untyped key-value pairs that rules cannot depend on.
+
+```
+type Service : Component {
+  owner: Team
+  tier:  enum { critical, standard, internal }
+  sla:   Duration
+}
+
+type ImportedIssue : Request {
+  extra: open
+}
+```
+
+### Tags
+
+A tag is a concept with its own identity, not a string:
+
+```
+namespace team     single
+namespace security
+
+tag compliance "Subject to an external standard" {
+  namespace security
+}
+
+tag pci "Handles payment card data" {
+  namespace security
+  broader   compliance
+  synonyms  "PCI-DSS", "card-data"
+  owner     role(SecurityLead)
+}
+
+tag legacy_auth "Old authentication flow" {
+  deprecated replaced_by auth_v2
+}
+```
+
+A `single` namespace allows at most one of its tags per entity, so `team:payments` works like a property. Rules can be scoped to tagged entities:
+
+```
+rule PciReview on Component tagged pci {
+  require approvals(role(Security)) >= 1
+  because "Card data changes need a security review"
+}
+```
+
+`tagged pci` also matches entities tagged with any narrower tag of `pci`. Tags can be derived:
+
+```
+derive tagged(c: Component, high_risk) {
+  tagged(c, pci) and c.tier = critical
+}
+```
+
+Applying a tag to a running entity is an event, not Morph code: Morph declares the vocabulary and the rules, events record who tagged what and when.
+
+### Requirements with time
+
+```
+requirement OwnerWithin48h on Claim {
+  require owner != none within 48h of submitted
+}
+
+requirement StableErrorRate on PaymentService {
+  require error_rate < 1% for 7d
+}
+```
+
+`within` and `for` are the temporal operators; they compile to the temporal-logic conditions in the model.
+
+### Processes
+
+```
+process ClaimHandling v4 {
+  step intake       by role(ClaimsAgent)
+  step assessment   by role(Expert)      when claim.amount > 10_000 EUR
+  step fraud_check  by agent(FraudBot)
+  step payout       requires assessment.done, fraud_check.passed
+
+  migrate from v3 {
+    open claims finish on v3
+  }
+}
+```
+
+A process is a Component whose steps are child components joined by flow relations. `when` guards a branch; `requires` guards entry to a step. A new version must say how open instances migrate (axiom 6).
+
+### Boards and consensus
+
+```
+board ArchitectureBoard {
+  members [@ayse, @mehmet, @deniz, agent(Reviewer)]
+  quorum  3
+  veto    @deniz
+  humans  at least 1
+  agents  advisory
+}
+```
+
+A `board` is a collective Actor plus a consensus Requirement template. Decisions of the board are derived from individual vote events.
+
+### Change requests
+
+```
+request REQ-481 "Bulk payments" {
+  goal     G7
+  affects  payment
+  must     tests.pass, contract.unchanged("api/v1"), SecondApproval
+  owner    agent(Coder)
+  reviewer @ayse
+}
+```
+
+Change requests may be written in Morph, for example by an agent proposing work. Operational requests (orders, claims) are created through events by the systems that run them.
+
+### Derivations
+
+```
+derive impacted(r: Request, c: Component) {
+  affects(r, c)
+  or impacted(r, d) and depends_on(c, d)
+}
+```
+
+`derive` defines a derived relation in Datalog style. The standard derivations (impact, conflict, blocked, needs_review) ship with the standard library; teams add their own.
+
+## 4. Control flow
+
+Processes run steps in sequence, in parallel, by choice, after waiting for something outside, or as sub-processes. Morph has one construct for each, and each maps to a known Petri-net pattern, so `morph check` can prove that a process cannot deadlock or leave work behind.
+
+### 4.1 Every step is asynchronous
+
+In the model, only events change state. A step is therefore two events: **started** and **completed**. Synchronous and asynchronous differ only in the distance between them:
+
+- **Synchronous:** start and completion land in one atomic event group. An adapter call either returns within its timeout and the step completes, or the whole group is not applied.
+- **Asynchronous:** start and completion are separate events, minutes or weeks apart.
+
+Where a process instance currently stands (its *marking*: which steps are active, which are complete) is derived from these events, like any other state.
+
+### 4.2 Constructs
+
+**Sequence.** Steps run in the order written.
+
+**Parallel split and join.**
+
+```
+process Onboarding v1 {
+  step contract  by role(HR)
+
+  parallel {
+    step laptop    by role(IT)
+    step account   by agent(Provisioner)
+    step training  by role(Manager)
+  } join all
+
+  step first_day by role(Manager)
+}
+```
+
+`join all` waits for every branch, `join any` for the first, `join at least k` for any k of them. There is deliberately no inclusive OR-join of the BPMN kind: its meaning is ambiguous and it is hard to verify. The explicit joins use the same threshold logic as board decisions.
+
+**Exclusive choice.**
+
+```
+choose {
+  when claim.amount > 10_000 EUR -> step expert_assessment by role(Expert)
+  otherwise                      -> step auto_assessment   by agent(Assessor)
+}
+```
+
+Conditions are evaluated in order; `otherwise` is required unless the conditions are proven to cover every case.
+
+**Waiting for an outside event.**
+
+```
+wait DocumentsReceived match claim.id
+  within 14d else step remind by agent(Notifier)
+```
+
+`match` gives the correlation key that ties an incoming event to this instance. Every `wait` must have a timeout (`within … else …`) or be part of a `first` block; a wait that can last forever is rejected by `morph check`.
+
+**Race (deferred choice).**
+
+```
+first {
+  wait CustomerAccepted match claim.id -> step payout
+  after 30d                            -> step close_inactive
+}
+```
+
+Whichever happens first wins; the other branches are withdrawn.
+
+**Collection windows.**
+
+A window opens on a trigger, collects matching events until a closing trigger, and only then evaluates what it collected. "First come wins", "last bid wins", "highest sealed bid wins" and "wait for three applications" are all windows with different settings.
+
+```
+collect Bid match auction.id {
+  open    at auction.start
+  close   at auction.deadline
+  extend  5m when Bid within 5m of close
+  late    accept within 30s by valid_at
+  keep    last per actor
+  select  max(amount)
+  ties    by earliest recorded_at
+  if none -> step cancel_auction
+  then    step award with selected
+}
+```
+
+| Clause | Meaning |
+|---|---|
+| `open` | When collection starts: `at <time>`, `on <Event>`, or `on first <Event>` (the first matching event opens the window and is collected) |
+| `close` | When collection ends: `at <time>`, `after <duration>`, `after <duration> of silence`, `when count >= n`, `on <Event>`, or several joined with `or` |
+| `extend` | Moves the close when an event arrives near it (a soft close, against last-second bids) |
+| `late` | Whether an event that happened before the close but was recorded after it still counts, judged by its valid time |
+| `keep` | What is kept before selection: `all`, `first per actor`, `last per actor` |
+| `select` | The evaluation: `first`, `last`, `nth(k)`, `max(field)`, `min(field)`, `all`, or a consensus requirement |
+| `ties` | How equal candidates are ordered; required whenever `select` can tie |
+| `if none` | What happens when the window closes empty; required |
+| `then` | The step that receives the result as `selected` |
+
+Common settings:
+
+| Scenario | `open` | `close` | `keep` / `select` |
+|---|---|---|---|
+| Last bid wins | `at start` | `at deadline` | `select last` |
+| Sealed bid | `at start` | `at deadline` | `keep last per actor`, `select max(amount)` |
+| Second-price (Vickrey) | `at start` | `at deadline` | `keep last per actor`, `select max(amount)`, price `second(amount)` |
+| First come wins | `on first Request` | `when count >= 1` | `select first` |
+| First three applications | `at start` | `when count >= 3` | `select all` |
+| Alert grouping | `on first Alert` | `after 10m of silence` | `select all` |
+| Board vote | `on ProposalOpened` | `at deadline or when all voted` | a consensus requirement |
+
+A board decision (section 3) is a collection window whose selection is its consensus rule.
+
+**Multiple instances.**
+
+```
+for each item in order.items {
+  step pick by role(Warehouse)
+} join at least 1 then step partial_ship
+  join all        then step final_ship
+```
+
+One branch per item, created at run time. Several joins may watch the same set of branches.
+
+**Sub-processes.**
+
+```
+call process FraudCheck with claim
+```
+
+The sub-process is its own request, linked to the parent with `child_of`. The parent step completes when the child completes. Add `async` to continue without waiting; the child's result can then be awaited later with `wait`.
+
+**Synchronous calls.**
+
+```
+invoke port(Payments) timeout 5s
+```
+
+Calls an adapter through its port. The result and the step's completion are recorded in the same event group.
+
+**Compensation.**
+
+```
+on failure compensate {
+  step reverse_payout by agent(Payments)
+}
+```
+
+When a later step fails, completed steps are undone in reverse order by their compensating steps (a saga). Nothing is deleted: the original events stay, and the compensation is recorded on top of them.
+
+### 4.3 Workflow patterns
+
+The constructs cover the most used patterns from the Workflow Patterns catalogue (van der Aalst et al.).
+
+| Pattern | Morph | Petri-net form |
+|---|---|---|
+| Sequence | steps in order | Transitions in a chain |
+| Parallel split | `parallel { … }` | One transition puts tokens in several places |
+| Synchronization | `join all` | A transition that needs a token on every input |
+| Partial join | `join at least k` | A transition enabled by k of n inputs |
+| Exclusive choice | `choose { when … otherwise }` | A guarded choice with one outcome |
+| Deferred choice | `first { … }` | Branches that compete for one token |
+| Collection window | `collect … { open … close … select … }` | A coloured place that accumulates event tokens between two timed transitions, followed by an aggregate |
+| Multiple instances | `for each … join …` | A run-time number of parallel branches |
+| Message wait | `wait Event match key` | A transition fired by an outside event |
+| Timer | `within`, `after` | A transition fired by a time event |
+| Sub-process | `call process` | A nested net |
+| Compensation | `on failure compensate` | A reverse path for completed work |
+
+### 4.4 Run time
+
+- **Time is an event.** When a timer fires, the system actor records a `TimerFired` event. Replaying history, for example to test a new process version against last quarter's events, then fires the same timers at the same points and gives the same result.
+- **Correlation.** Incoming events are routed to instances by their `match` key.
+- **Idempotency.** An outside event delivered twice is recognized by its ID and applied once.
+- **Late events are judged by valid time.** Every event has a valid time and a recorded time, so "did this bid arrive before the close?" has an explicit, auditable answer: the `late` clause decides, and the decision is recorded.
+- **Selection is a pure function.** A window's evaluation is an aggregate over the collected events; replaying history gives the same winner.
+- **Joins are rules.** Readiness of a join is a derived fact, for example:
+
+  ```
+  derive join_ready(j: Join, i: Instance) {
+    join_all(j) and not ( branch(j, b) and not completed(b, i) )
+  }
+  ```
+
+### 4.5 What `morph check` proves
+
+- **No deadlock:** a `join all` never waits for a branch that a `choose` may skip.
+- **No orphaned work:** every parallel branch flows into a join or to the end, so a finished process leaves nothing running.
+- **No endless wait:** every `wait` has a timeout or a competing branch.
+- **Complete choices:** every `choose` either has `otherwise` or provably covers all cases.
+- **Compensation coverage:** every step that changes something outside the system and can be followed by a failure has a compensating step, or is marked `irreversible`.
+- **Windows always close:** every `collect` has a closing trigger that is guaranteed to fire (a time, a duration or a count bounded by one), not only an outside event.
+- **Windows always decide:** every `collect` has `if none`, and a `ties` rule whenever its selection can tie.
+
+## 5. Grammar sketch
+
+```
+file         = { import } { definition } ;
+import       = "import" string ;
+definition   = type | enum | namespace | tag | rule | requirement | process | board | request | derive ;
+
+type         = "type" Name [ ":" Name ] "{" { field | lifecycle | transition } "}" ;
+field        = name ":" ( typeRef | "enum" "{" name { "," name } "}" | "open" ) ;
+namespace    = "namespace" name [ "single" ] ;
+tag          = "tag" name [ string ] "{" { tagClause } "}" ;
+tagClause    = "namespace" name | "broader" name | "synonyms" string { "," string }
+             | "owner" value | "deprecated" [ "replaced_by" name ] ;
+lifecycle    = "lifecycle" name { "->" name } ;
+transition   = "transition" name "->" name "{" { clause } "}" ;
+
+rule         = "rule" Name "on" scope "{" { clause } "}" ;
+requirement  = "requirement" Name "on" scope "{" { clause } "}" ;
+scope        = Name [ "tagged" name { "," name } ] ;
+process      = "process" Name version "{" { flow | migrate | compensate } "}" ;
+flow         = step | parallel | choose | wait | first | collect | foreach | subprocess | invoke ;
+collect      = "collect" Name "match" path "{" { windowClause } "}" ;
+windowClause = "open" trigger
+             | "close" trigger { "or" trigger }
+             | "extend" duration "when" Name "within" duration "of" "close"
+             | "late" ( "accept" "within" duration "by" "valid_at" | "reject" )
+             | "keep" ( "all" | ( "first" | "last" ) "per" "actor" )
+             | "select" selection
+             | "ties" "by" ( "earliest" | "latest" ) path
+             | "if" "none" "->" flow
+             | "then" step [ "with" "selected" ] ;
+trigger      = "at" path | "on" [ "first" ] Name | "after" duration [ "of" "silence" ]
+             | "when" "count" ">=" number | "when" "all" "voted" ;
+selection    = "first" | "last" | "nth" "(" number ")" | "all"
+             | ( "max" | "min" ) "(" name ")" | Name ;
+step         = "step" name { clause } [ "irreversible" ] ;
+parallel     = "parallel" "{" { flow } "}" join ;
+join         = "join" ( "all" | "any" | "at" "least" number ) [ "then" step ]
+               { "join" ( "all" | "any" | "at" "least" number ) "then" step } ;
+choose       = "choose" "{" { "when" expr "->" flow } [ "otherwise" "->" flow ] "}" ;
+wait         = "wait" Name "match" path [ "within" duration "else" flow ] ;
+first        = "first" "{" { ( wait | "after" duration ) "->" flow } "}" ;
+foreach      = "for" "each" name "in" path "{" { flow } "}" join ;
+subprocess   = "call" "process" Name [ "with" path ] [ "async" ] ;
+invoke       = "invoke" "port" "(" Name ")" "timeout" duration ;
+compensate   = "on" "failure" "compensate" "{" { step } "}" ;
+migrate      = "migrate" "from" version "{" { statement } "}" ;
+board        = "board" Name "{" { clause } "}" ;
+request      = "request" Id string "{" { clause } "}" ;
+derive       = "derive" name "(" params ")" "{" formula "}" ;
+
+clause       = keyword expr { "," expr } ;
+keyword      = "when" | "require" | "requires" | "must" | "because" | "source"
+             | "by" | "goal" | "affects" | "owner" | "reviewer" | "members"
+             | "quorum" | "veto" | "humans" | "agents" ;
+
+expr         = term { ( "and" | "or" ) term } ;
+term         = [ "not" ] comparison ;
+comparison   = value [ op value ] [ temporal ] ;
+temporal     = "within" duration "of" name | "for" duration ;
+op           = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
+value        = path | call | literal ;
+path         = name { "." name } ;
+call         = path "(" [ args ] ")" ;
+literal      = number [ unit ] | duration | string | version | mention | Id ;
+```
+
+Names in `PascalCase` are types and definitions; names in `snake_case` are fields, steps and states. `@name` is a person, `agent(Name)` an agent, `role(Name)` a role.
+
+## 6. Toolchain
+
+| Command | What it does |
+|---|---|
+| `morph fmt` | Formats files canonically |
+| `morph check` | Parses, resolves names and types, finds conflicting or unreachable rules |
+| `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks |
+| `morph apply` | Opens a type-change Request with the plan attached; after approval, records the change as one atomic event group |
+| `morph render` | Writes a slice of the current model as Morph, for review or as agent context |
+
+A language server (LSP) gives editors completion, go-to-definition and inline errors.
+
+`plan` and `apply` use the model's own rules. Changing a type is a Request (axiom 6), so a Morph change to a process goes through the same approval and audit trail as any other change.
+
+## 7. Compilation
+
+```
+.morph files → parse → resolve names → type-check → diff with model
+             → plan (impact) → type-change Request → approval
+             → event group: TypeRevised, KnowledgeProposed, RequirementDefined, …
+```
+
+The compiler never writes state directly. Its only output is events, so everything Morph changes is versioned, attributed to an actor and reversible by a compensating change.
+
+## 8. Formal semantics
+
+The purpose of Morph is to describe processes mathematically and to manage them from the same description. Every construct therefore has one formal meaning, and the compiler's job is to produce that meaning, not just events.
+
+| Morph construct | Formal object | What it makes provable |
+|---|---|---|
+| `type` + fields + relations | A sort in a typed graph schema (a category of types and relation labels) | Every relation in the model connects allowed types |
+| `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles | Which states are reachable; no instance gets stuck |
+| `process` with `step`, `when`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
+| `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
+| `collect` | A coloured Petri-net place between two timed transitions, plus an aggregate over the collected tokens | The window always closes and always yields one deterministic result |
+| `rule`, `requirement` | A predicate over the state graph | Consistency: no two rules demand contradictory conditions |
+| `tag`, `namespace`, `broader` | A concept hierarchy (a partial order) with a classification relation | Every tag in use is defined; no cycles in `broader`; single-valued namespaces hold |
+| `within`, `for` | A formula of metric temporal logic | Deadlines and durations can be monitored and checked |
+| `board` | A threshold function over vote events | A decision is reached exactly when the quorum and veto conditions hold |
+| `derive` | A Datalog program; its meaning is the least fixed point | Derivations always terminate and give one result |
+| `migrate` | A map from the states of version n to those of version n+1 | Every open instance has a defined place in the new version |
+| The whole model over time | A fold over the event sequence, indexed by valid time and recorded time | Any past state can be rebuilt exactly, as known at any moment |
+
+From these, `morph check` can answer questions a reviewer would otherwise judge by eye:
+
+- **Soundness of a process:** can every case reach the end, with no step that can never run?
+- **Deadlock:** is there a state from which no transition is allowed for anyone?
+- **Rule conflicts:** do two rules require incompatible conditions on the same component?
+- **Migration coverage:** does every state of the old version map to a state of the new one?
+- **Responsibility gaps:** does every transition have at least one role permitted to perform it?
+
+Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
+
+## 9. Open questions
+
+- **Name and extension:** `Morph` and `.morph` are working names.
+- **Expression library:** which built-in functions ship first (`approvals`, `tests.pass`, `contract.unchanged`, …), and how verification adapters register new ones.
+- **Modules:** how files are scoped per organization and team, and how a team overrides a shared rule.
+- **Units and calendars:** money with currency, working-day durations (`within 2 business days`).
+- **Rendering for agents:** how much rationale (`because`) to include by default when Morph is used as context.

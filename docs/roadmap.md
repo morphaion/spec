@@ -1,5 +1,9 @@
 # Roadmap
 
+## Decisions
+
+- **2026-12-06: Own definition language.** Morphaion definitions (types, rules, requirements, processes, boards, change requests) are written in a dedicated declarative language, working name Morph. It compiles to model events through a check, plan and apply flow. Design draft: [`language.md`](language.md).
+
 ## Open decisions
 
 1. **Component discovery:** declared by hand, extracted from code, or both?

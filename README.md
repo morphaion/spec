@@ -22,7 +22,8 @@ This repository holds the conceptual specification and the white paper. The refe
 |---|---|---|
 | [White paper](docs/whitepaper.md) | Everyone, start here | The problem, the model, worked examples, architecture, prior art, formal appendix |
 | [Model specification](docs/model.md) | Implementers, researchers | Every concept, relation type, axiom, pattern and derivation rule |
-| [Roadmap](docs/roadmap.md) | Contributors | Open decisions and next steps |
+| [The Morph language](docs/language.md) | Implementers, modellers | Writing Morphaion definitions as code: syntax, grammar, toolchain |
+| [Roadmap](docs/roadmap.md) | Contributors | Decisions, open questions and next steps |
 
 ## Status
 
@@ -72,6 +73,7 @@ spec/
 ├── docs/
 │   ├── whitepaper.md     # The white paper
 │   ├── model.md          # Full specification of the model
+│   ├── language.md       # The Morph definition language (draft)
 │   └── roadmap.md        # Open decisions and next steps
 ├── brand/                # Logo: SVG, PNG 512 and 1024
 └── agent-workbench/      # Working area for AI agents (plans, notes, handoffs)

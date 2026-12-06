@@ -178,8 +178,37 @@ Typed, directed links with validity intervals.
 - Knowledge: `justifies`, `references`, `evidences`, `contradicts`
 - Responsibility (RACI): responsible, accountable, consulted, informed
 - Type: `instance_of`, `version_of`, `specializes`
+- Classification: `tagged` (see 4.12)
 
 A schema decides which relation types may connect which entity types. ArchiMate's relation set is a good reference.
+
+### 4.12 Properties, tags and relations
+
+Three ways to say something about an entity. Choosing the right one keeps the model clean.
+
+| | What it is | Example | In the model |
+|---|---|---|---|
+| **Property** | A value that belongs to one entity | amount, priority, due date | A field of the type; changed by `AttributeSet` events |
+| **Tag** | A shared class that groups many entities by meaning | `pci`, `customer-critical`, `tech-debt` | A Knowledge Concept plus a `tagged` relation |
+| **Relation** | A link to one specific other entity | depends on the payment service | A Relation |
+
+Rule of thumb: a measured or assigned value is a property; a class that many things share is a tag; a link to a particular thing is a relation.
+
+**Properties** are declared fields of a type. Their values are derived from events, so every property has a full history on both time axes. Adding a property is a type revision, and so a Request. A type may allow open, untyped key-value pairs (for example for data imported from another system), but rules and verification never depend on them.
+
+**Tags** are concepts, not strings. A tag has an identity, a description, an owner, an optional namespace and an optional broader tag. This gives:
+
+- **Meaning in one place.** What a tag means is written on the tag itself.
+- **Hierarchy.** A search for `compliance` also finds entities tagged `pci` when `pci` is narrower than `compliance`.
+- **Synonyms.** Variants such as `pci`, `PCI-DSS` and `card-data` resolve to one concept.
+- **Lifecycle.** A tag can be deprecated and point to its replacement.
+- **Behaviour.** Rules can apply to everything carrying a tag: tagging a service `pci` can require a security review.
+
+**Tagging is an event.** Adding or removing a tag creates or ends a `tagged` relation, so it is known who tagged what, when and why, and past classifications stay queryable. A tag proposed by an agent is *proposed* until an authorized actor approves it, and rules treat it as uncertain until then.
+
+**Derived tags** are given by rules rather than by hand. They appear while their condition holds and disappear when it stops holding, like derived issues.
+
+**Namespaces** (`team:payments`, `security:pci`) group tags. A namespace can be declared single-valued: an entity then carries at most one tag from it, and the tag behaves like a property while keeping a tag's description, hierarchy and rules.
 
 ## 5. Axioms
 
