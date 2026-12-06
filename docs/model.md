@@ -1,0 +1,299 @@
+# The Morphaion model
+
+Version 0.1, draft.
+
+## 1. Purpose
+
+Morphaion describes a changing system (a codebase, a set of business processes, an organization) with a small number of concepts, so that:
+
+- every process can be reduced to the same concepts,
+- humans and AI agents can define, change and manage processes in one shared model,
+- the reason behind every state can be traced back through time.
+
+## 2. Principles
+
+1. **Type and instance.** Every entity has a type. Types are entities too, so they can be versioned and changed. Changing a type is an ordinary Request.
+2. **Immutability.** Nothing is deleted or overwritten. Every change is an Event. Undoing is a new, compensating Event.
+3. **Two layers.** Agents and the rule engine work with the core concepts. People work with patterns that compile down to them.
+
+## 3. Core: three primitives
+
+```go
+type Entity struct {
+    ID   ID
+    Type ID // the type is itself an Entity
+}
+
+type Relation struct {
+    ID     ID
+    Type   ID
+    Source ID
+    Target ID
+}
+
+type Event struct {
+    ID         ID
+    Type       ID
+    Actor      ID        // exactly one actor
+    Targets    []ID      // entities or relations the event affects
+    Payload    map[string]any
+    ValidAt    time.Time // when it is true in the world
+    RecordedAt time.Time // when the system learned it
+    Causes     []ID      // events that led to this one
+    Group      *ID       // atomic change set
+}
+```
+
+- An entity's attributes are **not stored**. They are derived from its events.
+- Relations are created and ended by events, so every relation has a validity interval.
+- Events are the only immutable record. Everything else is computed from them.
+
+### Meta layer
+
+`Type` is an entity whose type is itself. A type definition carries:
+
+- an attribute schema,
+- a relation schema (which relation types may connect it to which targets),
+- a lifecycle (states, transitions, guards, permitted roles),
+- the event types allowed on its instances.
+
+Types are defined and revised through events (`TypeDefined`, `TypeRevised`), so versioning and history come for free.
+
+### Bootstrap
+
+The system starts from a tiny seed: the `Type` type, the `Actor` type and one system actor. Everything else, including the eleven standard concepts and their lifecycles, is loaded as `TypeDefined` events from that system actor. The standard concepts are data, not code.
+
+## 4. Standard library: eleven concepts
+
+| Concept | What it is | Primitive |
+|---|---|---|
+| Actor | Entity type | Entity |
+| Component | Entity type | Entity |
+| Knowledge | Entity type (3 subtypes) | Entity |
+| Request | Entity type | Entity |
+| Requirement | Entity type | Entity + verification predicate |
+| Issue | Entity type **or** derived view | Entity / rule |
+| Event | Primitive | Event |
+| Relation | Primitive | Relation |
+| Lifecycle | Part of a type | Type entity |
+| Time | Dimension | The two time fields of Event |
+| State | Derived | `fold(Events ≤ t)` |
+
+### 4.1 Actor
+
+Anything that can act: a human, an agent, a system, or a **collective** (board, committee, team).
+
+- Attributes: kind, capacity, cost quota
+- Relations: `member_of → Actor`, `has_permission → Component`, `expert_in → Knowledge`
+- Events: `ActorRegistered`, `PermissionGranted`, `CapacityChanged`
+
+### 4.2 Component
+
+The thing that is worked on or changes: a service, module, process, activity, role, department, stock, policy, document, output.
+
+- A **process definition is a Component**. Its steps are child components and its flow is made of relations.
+- Attributes: kind, version, quantitative values (stock, balance)
+- Relations: `part_of`, `depends_on`, `flows_to`, `implements → Knowledge`
+- Groups of components express scope (project, bounded context, team area).
+- Has its own lifecycle: planned, active, deprecating, removed.
+
+### 4.3 Knowledge
+
+Meaning and justification. Subtypes: **Concept** (glossary), **Rule** (business constraint), **Decision** (with options and rationale).
+
+- Every piece of knowledge has a **source** (regulation, expert, document, agent inference, observation) and a **confidence**: *proposed* → *approved* → *retired*.
+- An **assumption** is knowledge that has not been approved.
+- Relations: `derived_from`, `applies_to → Component`, `justifies`, `contradicts`
+- Every Rule becomes executable through one or more standing Requirements.
+
+### 4.4 Request
+
+The intent to bring the system into a certain state.
+
+- **Type and instance:** "Claim notification" is a Request type; each claim file is an instance. The type is bound to a process definition, and each instance records which version of it it started on.
+- **Revision:** never overwritten; every `RequestRevised` event is a new revision.
+- **Relations:** hierarchy (goal → request → sub-request), dependency, supersession, split and merge, `addresses → Issue`, `affects → Component`, responsibility roles → Actor.
+- **Value and priority:** value, urgency, effort and contribution to a goal. Priority is derived.
+- Change requests (a new feature, a process change) and operational requests (an order, a leave request, a claim) are the same concept.
+
+### 4.5 Requirement
+
+A verifiable condition on the state.
+
+- **Scope:** bound to a request (completion criterion) or **standing** (an invariant on components, the executable form of a Rule).
+- **Template and instance:** a Request type carries requirement templates that are verified per instance.
+- **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
+- **Time conditions:** deadlines, SLAs, durations ("below 1% for 7 days").
+- **Constraints:** budget, cost ceiling, resource limits.
+- **Guards:** lifecycle transitions and process branches (BPMN gateways) are guarded by requirements.
+- **Consensus rules** are requirement templates (see 6.1).
+
+### 4.6 Issue
+
+A gap between what is expected and what is.
+
+- **Derived:** the state violates a requirement. Not stored; it exists while the violation holds.
+- **Observed:** reported by an actor before any rule covers it (a bug report, a complaint, a metric anomaly, a regulatory change).
+- Kinds: deviation, missing knowledge (an open question), conflict (two requests affect the same component, two rules contradict), risk.
+- Resolved observed issues produce new Knowledge and Requirements. This is how the system learns.
+
+### 4.7 Event
+
+The only thing that changes state. Kinds: creation, change, lifecycle transition, **evidence** (a requirement was verified), approval, assignment, comment, vote, cancellation, compensation.
+
+- **Event group:** events that must hold together. All are applied or none.
+- **Outputs** (a PR, a document, a new process version) are components produced or changed by events.
+
+### 4.8 Lifecycle
+
+Part of a type definition: allowed states and transitions.
+
+- Every entity type has one: Request, Component, Knowledge, Issue.
+- Request core: Draft → Ready → In progress → Verifying → Done, and from any state Revise, On hold or Cancelled. Customizable sub-flows live inside these states.
+- Transitions are event types, guarded by requirements, permitted to roles.
+- Time-triggered transitions: escalation when an SLA is breached, suspension after inactivity.
+
+### 4.9 Time
+
+- **Bitemporal:** valid time (when it was true) and recorded time (when it was learned).
+- Calendars (working days, holidays) are used for SLA and deadline calculation.
+- Periodic triggers create requests at fixed times.
+
+### 4.10 State
+
+A snapshot at a moment, never stored, always derived:
+
+```
+State(t) = fold(apply, State₀, Events ≤ t)
+```
+
+Projections (open requests, component health, actor workload) and metrics (cycle time, SLA compliance, first-pass acceptance) are queries over state.
+
+### 4.11 Relation
+
+Typed, directed links with validity intervals.
+
+- Structural: `part_of`, `depends_on`, `implements`, `groups`
+- Flow: `precedes`, `triggers`, `parallel`, `conditional` (the condition is a requirement)
+- Knowledge: `justifies`, `references`, `evidences`, `contradicts`
+- Responsibility (RACI): responsible, accountable, consulted, informed
+- Type: `instance_of`, `version_of`, `specializes`
+
+A schema decides which relation types may connect which entity types. ArchiMate's relation set is a good reference.
+
+## 5. Axioms
+
+1. Every event has **exactly one** actor and two timestamps.
+2. State changes only through events. Events are never deleted.
+3. An event may have **several** causes.
+4. An event group is applied entirely or not at all.
+5. Every instance has exactly one type and one type version.
+6. Changing a type is a Request and carries a migration requirement for open instances.
+7. A Request cannot be completed until all its requirements are satisfied with evidence.
+8. Only an actor with permission may perform a lifecycle transition.
+9. **Collective decisions** are derived from individual events and a consensus requirement. The decision event belongs to the collective actor; its causes are the individual votes.
+10. If referenced knowledge changes, the requirement is re-evaluated.
+11. A violated standing requirement is an Issue.
+12. Knowledge produced by an agent stays *proposed* until an authorized actor approves it.
+13. An assignment beyond an actor's capacity is an Issue.
+
+## 6. Patterns
+
+Patterns are what people use. Each compiles to core concepts.
+
+| Pattern | In the core |
+|---|---|
+| Approval flow | Lifecycle transition + approver role + human-approval requirement |
+| SLA and escalation | Time requirement + Issue on breach + time-triggered transition |
+| Four eyes | Approval from two distinct actors + same-actor exclusion |
+| Periodic work | Time trigger + Request type |
+| Handover | Responsibility relation changed by an event + knowledge-transfer requirement |
+| Consensus decision | Request + consensus requirement + individual vote events + collective actor |
+
+### 6.1 Consensus
+
+A decision by several actors is not one event with many actors. It is:
+
+1. a **proposal**, which is a Request,
+2. one `VoteCast` event per actor (yes / no / abstain, with rationale),
+3. a **consensus requirement**: unanimity, majority, k-of-n, weighted, veto, four eyes, or lazy consensus (no objection within a time window),
+4. a derived **decision event** owned by the collective actor, whose causes are the votes.
+
+```prolog
+approvals(P, N) :- N = count{A : vote(_, A, yes, P), member(A, board(P))}.
+vetoed(P)       :- vote(_, A, no, P), has_veto(A, P).
+accepted(P)     :- approvals(P, N), quorum(P, K), N >= K, not vetoed(P).
+```
+
+Mixed human and agent boards are allowed. Agent votes can be advisory or weighted lower, and a rule can require at least one human approval.
+
+## 7. Derivations (Datalog sketch)
+
+```prolog
+% Status of a request at time T: the latest transition
+status(R, S, T) :- transition(E, R, S, T1), T1 =< T, not later_transition(R, T1, T).
+
+% A request is blocked while a bound requirement is unsatisfied
+blocked(R)      :- required_by(Q, R), not satisfied(Q).
+can_complete(R) :- request(R), not blocked(R).
+
+% Derived issue: a standing rule is violated
+issue(Q, C) :- standing(Q), applies_to(Q, C), not holds(Q, C).
+
+% Impact analysis: transitive dependency
+impacted(R, C) :- affects(R, C).
+impacted(R, C) :- impacted(R, C2), depends_on(C, C2).
+
+% Conflict between active requests
+conflict(R1, R2) :- impacted(R1, C), impacted(R2, C), R1 != R2, active(R1), active(R2).
+
+% A changed rule invalidates the evidence that relied on it
+needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
+```
+
+## 8. Mathematical grounding
+
+| Part | Structure |
+|---|---|
+| State | Typed, labeled graph; the schema is a category |
+| Change | Graph transformations; fold over an event sequence |
+| Time | Bitemporal indexing |
+| Requirement | Predicates; temporal logic (LTL) for durations |
+| Lifecycle | Guarded state machine; Petri nets for BPMN |
+| Impact and conflict | Transitive closure; set intersection |
+| Feedback loops | Fixed point (Knaster–Tarski), computed incrementally in Datalog |
+| Confidence | Provenance semirings |
+
+## 9. Architecture: ports and adapters
+
+```
+            [Agents (MCP)]   [Human UI]
+                    \           /
+ [Code analysis] ── ┌───────────────────────┐ ── [Event store]
+ [BPMN/ArchiMate] ──│ CORE                  │ ── [Graph store]
+ [Jira / GitHub]  ──│ Entity, Relation,     │ ── [Rule engine (Datalog)]
+ [ERP / SAP]      ──│ Event + type system   │ ── [Notifications]
+ [Monitoring]     ──└───────────────────────┘ ── [Write-back]
+                               |
+                    [Verification: tests, metrics, approval]
+```
+
+Verification is itself a port. The core only asks "is this requirement satisfied?". A test runner, a metrics query or a manager's approval answers. Adding a new kind of verification never touches the core.
+
+This is also the go-to-market shape: Morphaion sits **on top of** existing tools (Jira, GitHub, SAP) as adapters and unifies them in one model.
+
+## 10. Prior art and what is new
+
+| Concept | Prior art | Difference |
+|---|---|---|
+| Actor | REA Agent, DEMO actor role | Humans and agents under one concept, with permission and capacity |
+| Component | REA Resource, ArchiMate | Software and business components in one graph |
+| Request + Lifecycle | DEMO transaction pattern, CMMN case | Change and operation are one concept; changing a type is a Request |
+| Requirement | CMMN sentry, TOVE constraints | Explicit link between a rule and its verification |
+| Knowledge | TOVE, ontologies | Source and confidence for agent-produced knowledge |
+| Issue | Process mining, partly | Derived from requirement violations; observed issues turn into knowledge |
+| Event, Time, State | REA, event sourcing | Bitemporal, atomic change sets, multiple causes |
+
+The main contributions: one model for change **and** operation, a model that can change itself (types are entities), and first-class agents with managed knowledge confidence.
+
+Further reading: McCarthy (1982) *The REA Accounting Model*; Dietz (2006) *Enterprise Ontology*; Fox and Grüninger (1998) *Enterprise Modelling*; OMG CMMN 1.1; The Open Group ArchiMate.

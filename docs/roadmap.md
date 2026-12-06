@@ -1,0 +1,23 @@
+# Roadmap
+
+## Open decisions
+
+1. **Component discovery:** declared by hand, extracted from code, or both?
+2. **Lifecycle flexibility:** how much of the fixed core can teams customize?
+3. **First vertical:** software change, or the bridge between business processes and software?
+4. **Storage:** is an event table plus a graph projection on PostgreSQL enough to start?
+5. **License:** open-source core (which license?) and a commercial team layer.
+
+## Next steps
+
+1. **Sufficiency test:** model 5 to 10 real, very different processes (software release, order, hiring, budget approval, incident, audit, supplier selection) and record every gap.
+2. **Competency questions:** list the questions the model must answer, for example:
+   - Which open requests are affected if this rule changes?
+   - Which components does this request touch, directly and indirectly?
+   - Which active requests conflict with each other?
+   - Why was this decision made, by whom, and based on what knowledge?
+   - What did the system look like on a given date, as known at another date?
+3. **Prototype the core in Go:** primitives, type system, state fold, a simple Datalog evaluator, and one MCP adapter.
+4. **Writing:** a Medium series, starting with why Jira doesn't fit the agent era and the five pillars.
+5. **Name checks:** EUIPO, WIPO Global Brand Database (classes 9 and 42), TÜRKPATENT, domains (.com, .io, .ai, .dev), GitHub organization, social handles.
+6. **Publishing:** a technical report on Zenodo first; arXiv later, as a research paper with formal definitions and an evaluation (an endorser is needed for first-time submitters).
