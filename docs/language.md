@@ -27,28 +27,58 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 
 ### A first example
 
-Someone is sad. Someone else tells a joke. When the sad person likes the joke, their mood turns into a smile, and a second liked joke turns it into laughter.
+Someone is sad. Someone else tells a joke. Each liked joke lifts their mood one step: from sad to a smile, from a smile to laughter.
 
 ```
 type Person : Actor {
   mood: lifecycle 😢 -> 🙂 -> 😄
-
-  transition 😢 -> 🙂 on 👍 where 👍.to.heard_by(self)
-  transition 🙂 -> 😄 on 👍 where 👍.to.heard_by(self)
 }
 
-event Joke {
-  by:   Person
-  text: Text
-}
+event Joke { by: Person  text: Text }
+event 👍   { by: Person  to: Joke }
 
-event 👍 {
-  by: Person
-  to: Joke
+extend Person {
+  transition 😢 -> 🙂 -> 😄 on 👍 where 👍.to.heard_by(self)
 }
 ```
 
-Nothing here is specific to business. A type has a state (`mood`), events happen (`Joke`, `👍`), and a transition fires on its own when a matching event arrives. When it fires, the system records the change as an event whose cause is the `👍`, so the question "how was this person at 20:15 yesterday, and why?" has an exact answer. Orders, claims and deployments work the same way.
+Nothing here is specific to business. A type has a state (`mood`), events happen (`Joke`, `👍`), and a transition fires on its own when a matching event arrives. A chain such as `😢 -> 🙂 -> 😄` means one step per event. When it fires, the system records the change as an event whose cause is the `👍`, so the question "how was this person at 20:15 yesterday, and why?" has an exact answer. Orders, claims and deployments work the same way.
+
+### Definitions in parts
+
+A definition does not have to live in one place. `type` declares a type once; any number of `extend` blocks, in any file, add to it. The compiler aggregates all parts into one definition. Each concern can sit with the people who own it: the mood in one file, humour in another, health in a third.
+
+The model now changes: someone who is in pain is not cheered up by a joke, however sad they are. Nothing already written is edited; a new part is added:
+
+```
+event Ache   { by: Person  part: BodyPart }
+event Relief { by: Person }
+
+extend Person {
+  body: lifecycle fine -> 🤕
+  transition fine -> 🤕 on Ache   where Ache.by = self
+  transition 🤕 -> fine on Relief where Relief.by = self
+
+  guard mood where self.body = fine
+}
+```
+
+`guard mood` adds a condition to every transition of `mood`, wherever that transition was declared. The humour part stays as it was.
+
+How parts are aggregated:
+
+- **Union.** Fields, lifecycles, transitions and guards from all parts are combined. The same transition declared in two parts is one transition whose guards are joined with `and`.
+- **Parts never undo each other.** A part may add new members and new conditions, but never removes a member or weakens a condition that another part declares. Removing something means editing the part that declared it, and that edit shows up as a change to that owner.
+- **Order does not matter.** The result is the same whatever order files are read in, so parts can be split and moved freely.
+- **Conflicts are errors.** Two parts that declare the same field with different types, or the same state in different orders, fail `morph check`.
+- **Seeing the whole.** `morph render Person` shows the aggregated definition, with every line marked with the part it came from.
+
+What the change means at run time:
+
+- **The joke and the like are still recorded.** A `👍` from someone in pain is a fact like any other; it just enables no transition, so the mood stays where it was.
+- **Nothing is retroactive.** When the pain ends, the mood does not change by itself. The next liked joke works again.
+- **A new version, without writing one.** Versions of a type are counted by the model, not written in the source. `morph plan` shows the effect of the new part: one new lifecycle, one guard on `mood`, and every existing person entering `body` at its first state, `fine`. `morph apply` opens a type-change Request; after approval the revision is recorded as one event group. A `migrate` block is needed only when the default (a new lifecycle starts at its first state) is not right.
+- **History keeps its meaning.** Reactions recorded before the change were decided under the earlier version and stay as they were. Because history is a sequence of events, it can also be replayed under the new version as a what-if: "would she have laughed yesterday if the new rule had applied?"
 
 ### Types
 
@@ -62,7 +92,7 @@ type Payment : Component {
 enum Severity { minor, major, critical }
 ```
 
-A `type` compiles to a `TypeDefined` (or `TypeRevised`) event. `lifecycle` lists states and allowed transitions; guards and roles are added with `transition` blocks when needed:
+A `type` compiles to a `TypeDefined` (or `TypeRevised`) event. Its parts may be spread over several `extend` blocks (see above). The model numbers each revision of a type; when a revision changes existing states, a `migrate` block says how existing instances enter it, as it does for a process. `lifecycle` lists states and allowed transitions; guards and roles are added with `transition` blocks when needed:
 
 ```
 type Claim : Request {
@@ -432,75 +462,25 @@ The constructs cover the most used patterns from the Workflow Patterns catalogue
 - **Windows always close:** every `collect` has a closing trigger that is guaranteed to fire (a time, a duration or a count bounded by one), not only an outside event.
 - **Windows always decide:** every `collect` has `if none`, and a `ties` rule whenever its selection can tie.
 
-## 5. Grammar sketch
+## 5. Grammar
+
+The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so that railroad diagrams can be generated from it. It has two parts: the syntax, which works on tokens, and the lexical grammar, which defines the tokens (names, numbers, money, durations, versions, strings). The outline:
 
 ```
-file         = { import } { definition } ;
-import       = "import" string ;
-definition   = type | event | enum | namespace | tag | rule | requirement | process | board | request | derive ;
-
-type         = "type" Name [ ":" Name ] "{" { field | lifecycle | transition } "}" ;
-event        = "event" Name "{" { field } "}" ;
-field        = name ":" ( typeRef | "enum" "{" name { "," name } "}" | "open"
-                        | "lifecycle" name { "->" name } ) ;
-namespace    = "namespace" name [ "single" ] ;
-tag          = "tag" name [ string ] "{" { tagClause } "}" ;
-tagClause    = "namespace" name | "broader" name | "synonyms" string { "," string }
-             | "owner" value | "deprecated" [ "replaced_by" name ] ;
-lifecycle    = "lifecycle" name { "->" name } ;
-transition   = "transition" name "->" name
-               ( "on" Name [ "where" expr ] | "after" duration | "{" { clause } "}" ) ;
-
-rule         = "rule" Name "on" scope "{" { clause } "}" ;
-requirement  = "requirement" Name "on" scope "{" { clause } "}" ;
-scope        = Name [ "tagged" name { "," name } ] ;
-process      = "process" Name version "{" { flow | migrate | compensate } "}" ;
-flow         = step | parallel | choose | wait | first | collect | foreach | subprocess | invoke ;
-collect      = "collect" Name "match" path "{" { windowClause } "}" ;
-windowClause = "open" trigger
-             | "close" trigger { "or" trigger }
-             | "extend" duration "when" Name "within" duration "of" "close"
-             | "late" ( "accept" "within" duration "by" "valid_at" | "reject" )
-             | "keep" ( "all" | ( "first" | "last" ) "per" "actor" )
-             | "select" selection
-             | "ties" "by" ( "earliest" | "latest" ) path
-             | "if" "none" "->" flow
-             | "then" step [ "with" "selected" ] ;
-trigger      = "at" path | "on" [ "first" ] Name | "after" duration [ "of" "silence" ]
-             | "when" "count" ">=" number | "when" "all" "voted" ;
-selection    = "first" | "last" | "nth" "(" number ")" | "all"
-             | ( "max" | "min" ) "(" name ")" | Name ;
-step         = "step" name { clause } [ "irreversible" ] ;
-parallel     = "parallel" "{" { flow } "}" join ;
-join         = "join" ( "all" | "any" | "at" "least" number ) [ "then" step ]
-               { "join" ( "all" | "any" | "at" "least" number ) "then" step } ;
-choose       = "choose" "{" { "when" expr "->" flow } [ "otherwise" "->" flow ] "}" ;
-wait         = "wait" Name "match" path [ "within" duration "else" flow ] ;
-first        = "first" "{" { ( wait | "after" duration ) "->" flow } "}" ;
-foreach      = "for" "each" name "in" path "{" { flow } "}" join ;
-subprocess   = "call" "process" Name [ "with" path ] [ "async" ] ;
-invoke       = "invoke" "port" "(" Name ")" "timeout" duration ;
-compensate   = "on" "failure" "compensate" "{" { step } "}" ;
-migrate      = "migrate" "from" version "{" { statement } "}" ;
-board        = "board" Name "{" { clause } "}" ;
-request      = "request" Id string "{" { clause } "}" ;
-derive       = "derive" name "(" params ")" "{" formula "}" ;
-
-clause       = keyword expr { "," expr } ;
-keyword      = "when" | "require" | "requires" | "must" | "because" | "source"
-             | "by" | "goal" | "affects" | "owner" | "reviewer" | "members"
-             | "quorum" | "veto" | "humans" | "agents" ;
-
-expr         = term { ( "and" | "or" ) term } ;
-term         = [ "not" ] comparison ;
-comparison   = value [ op value ] [ temporal ] ;
-temporal     = "within" duration "of" name | "for" duration ;
-op           = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
-value        = path | call | literal ;
-path         = name { "." name } ;
-call         = path "(" [ args ] ")" ;
-literal      = number [ unit ] | duration | string | version | mention | Id ;
+File        ::= Import* Definition*
+Definition  ::= TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
+              | RuleDef | RequirementDef | ProcessDef | BoardDef | RequestDef | DeriveDef
+Member      ::= Field | LifecycleChain | Transition | Guard | Migrate
+Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke
+Expr        ::= AndExpr ( 'or' AndExpr )*
 ```
+
+Points worth knowing:
+
+- **Line breaks carry no meaning.** Layout is left to `morph fmt`.
+- **Few reserved words.** Only the words that start a definition (`type`, `extend`, `event`, `rule`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
+- **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
+- **Comments** start with `#` and run to the end of the line.
 
 Names in `PascalCase` are types and definitions; names in `snake_case` are fields, steps and states. `@name` is a person, `agent(Name)` an agent, `role(Name)` a role.
 
@@ -526,7 +506,7 @@ tag datenschutz "Contains personal data" {
 
 Rules for names:
 
-- **Identifier syntax** follows the Unicode identifier rules (Unicode Standard Annex #31): a letter of any script, then letters, digits, combining marks and `_`. Keywords cannot be used as names.
+- **Identifier syntax** follows the Unicode identifier rules (Unicode Standard Annex #31): a letter of any script, then letters, digits, combining marks and `_`. Reserved words (section 5) cannot be used as names; contextual keywords can.
 - **Normalization.** Names are compared after Unicode normalization to NFC, so the same word typed on different keyboards is the same name. `morph fmt` writes names in NFC.
 - **Exact matching.** Names are case-sensitive and never case-folded. Case mappings differ between languages (the dotted and dotless i are the usual example), so folding would make the same file mean different things in different locales.
 - **Case conventions** (`PascalCase` for types, `snake_case` for fields and steps) apply only to scripts that have letter case. In other scripts any form is accepted; `morph check` uses the declaration, not the spelling, to tell a type from a field.
@@ -570,6 +550,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 |---|---|---|
 | `type` + fields + relations | A sort in a typed graph schema (a category of types and relation labels) | Every relation in the model connects allowed types |
 | `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles | Which states are reachable; no instance gets stuck |
+| `type` with `extend` parts | The merge of all parts: union of members, conjunction of guards | The aggregate does not depend on the order of parts; a part can never remove another part's members or weaken its guards |
 | `event`, `transition … on` | Event types as sorts; reactions as transitions labelled by an event type and a guard | At most one reaction fires per event and entity; reactions cannot trigger each other in an endless loop |
 | `process` with `step`, `when`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
 | `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
@@ -589,6 +570,7 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Rule conflicts:** do two rules require incompatible conditions on the same component?
 - **Migration coverage:** does every state of the old version map to a state of the new one?
 - **Responsibility gaps:** does every transition have at least one role permitted to perform it, or an event or a time that fires it?
+- **Part conflicts:** do two parts of one type declare the same field or lifecycle differently?
 - **Reaction conflicts:** can one event enable two transitions of the same entity at once, or can reactions keep triggering each other without end?
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.

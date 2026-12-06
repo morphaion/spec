@@ -1,0 +1,425 @@
+/*
+  The Morph grammar
+  Version 0.1, draft. Companion to docs/language.md.
+
+  Notation: W3C EBNF, as used in the XML 1.0 specification.
+    A ::= B C       A is B followed by C
+    A | B           A or B
+    A?              optional
+    A*              zero or more
+    A+              one or more
+    'text'          a keyword or symbol, written exactly
+    [a-z]           a character range (lexical rules only)
+    Comments    are enclosed in slash-star and star-slash, as this one is
+
+  The file is written so that railroad-diagram tools that read W3C EBNF
+  can render it directly.
+
+  Reading conventions:
+    - Rules in part A (syntax) work on tokens. Whitespace, line breaks and
+      comments may appear between any two tokens and carry no meaning.
+    - Rules in part B (lexical) define the tokens.
+    - Keywords are either reserved (section B.6) or contextual. A contextual
+      keyword such as 'by', 'when' or 'close' is a keyword only where a rule
+      below expects it; anywhere else the same word is an ordinary name, so
+      a field may be called 'by' or 'close'.
+    - The grammar is LL(2): two tokens of lookahead are enough everywhere.
+      The places that need the second token are marked "LL(2)".
+*/
+
+
+/* =====================================================================
+   A. SYNTAX
+   ===================================================================== */
+
+/* ---------- A.1 Files ---------- */
+
+File            ::= Import* Definition*
+
+Import          ::= 'import' String
+
+Definition      ::= TypeDef
+                  | ExtendDef
+                  | EventDef
+                  | EnumDef
+                  | NamespaceDef
+                  | TagDef
+                  | RuleDef
+                  | RequirementDef
+                  | ProcessDef
+                  | BoardDef
+                  | RequestDef
+                  | DeriveDef
+
+
+/* ---------- A.2 Declared names ---------- */
+
+/* A name at the point where it is declared may carry a plain alias:
+   😢 as sad. Both names refer to the same thing. */
+DeclName        ::= Name ( 'as' Name )?
+
+
+/* ---------- A.3 Types and their parts ---------- */
+
+/* A type is declared exactly once, with 'type'. Any number of 'extend'
+   blocks, in any file, add members to it. The compiler merges all parts:
+   members are united and guards are joined with 'and'. */
+TypeDef         ::= 'type' DeclName ( ':' Name )? '{' Member* '}'
+
+ExtendDef       ::= 'extend' Name '{' Member* '}'
+
+Member          ::= Field
+                  | LifecycleChain
+                  | Transition
+                  | Guard
+                  | Migrate
+
+Field           ::= DeclName ':' FieldType
+
+FieldType       ::= TypeRef
+                  | 'enum' '{' DeclName ( ',' DeclName )* '}'
+                  | 'open'
+                  | LifecycleChain
+
+TypeRef         ::= Name
+                  | ( 'set' | 'list' ) 'of' Name
+
+/* The first state is the initial state. Each arrow is an allowed
+   transition. An unnamed lifecycle is a member; a named one is a field:
+     lifecycle draft -> ready
+     mood: lifecycle 😢 -> 🙂 -> 😄 */
+LifecycleChain  ::= 'lifecycle' DeclName ( '->' DeclName )*
+
+/* A chain of more than two states means one step per trigger:
+     transition 😢 -> 🙂 -> 😄 on 👍 */
+Transition      ::= 'transition' StateChain TransitionBody
+
+StateChain      ::= Name '->' Name ( '->' Name )*
+
+TransitionBody  ::= 'on' Name ( 'where' Expr )?
+                  | 'after' Duration
+                  | '{' TransitionClause* '}'
+
+TransitionClause::= 'by' Actor ( ',' Actor )*
+                  | 'requires' ExprList
+                  | 'when' Expr
+
+/* Adds a condition to every transition of the named lifecycle, wherever
+   that transition is declared. */
+Guard           ::= 'guard' Name 'where' Expr
+
+/* How existing instances enter a new revision. Only needed when the
+   default (a new lifecycle starts at its first state) is not right. */
+Migrate         ::= 'migrate' 'from' Version '{' MigrateStatement* '}'
+
+MigrateStatement::= Path '=' Expr                       /* set a value      */
+                  | Name '->' Name                      /* map a state      */
+                  | 'open' Name 'finish' 'on' Version   /* keep old version */
+
+
+/* ---------- A.4 Events and enumerations ---------- */
+
+EventDef        ::= 'event' DeclName '{' Field* '}'
+
+EnumDef         ::= 'enum' DeclName '{' DeclName ( ',' DeclName )* '}'
+
+
+/* ---------- A.5 Vocabulary: namespaces and tags ---------- */
+
+NamespaceDef    ::= 'namespace' DeclName 'single'?
+
+TagDef          ::= 'tag' DeclName String? '{' TagClause* '}'
+
+TagClause       ::= 'namespace' Name
+                  | 'broader' Name ( ',' Name )*
+                  | 'synonyms' String ( ',' String )*
+                  | 'owner' Actor
+                  | 'deprecated' ( 'replaced_by' Name )?
+
+
+/* ---------- A.6 Rules, requirements and derivations ---------- */
+
+RuleDef         ::= 'rule' DeclName 'on' Scope '{' RuleClause* '}'
+
+RequirementDef  ::= 'requirement' DeclName 'on' Scope '{' RuleClause* '}'
+
+Scope           ::= Name ( 'tagged' Name ( ',' Name )* )?
+
+RuleClause      ::= 'when' Expr
+                  | 'require' Expr
+                  | 'because' String
+                  | 'source' Expr
+
+/* A Datalog-style derived relation. A parameter without a type is a
+   constant, as in: derive tagged(c: Component, high_risk) { ... } */
+DeriveDef       ::= 'derive' DeclName '(' Param ( ',' Param )* ')' '{' Expr '}'
+
+Param           ::= Name ( ':' Name )?
+
+
+/* ---------- A.7 Processes ---------- */
+
+ProcessDef      ::= 'process' DeclName Version '{' ProcessItem* '}'
+
+ProcessItem     ::= Flow
+                  | Migrate
+                  | Compensate
+
+Flow            ::= Step
+                  | Parallel
+                  | Choose
+                  | Wait
+                  | First
+                  | Collect
+                  | ForEach
+                  | SubProcess
+                  | Invoke
+
+Step            ::= 'step' DeclName StepClause* 'irreversible'?
+
+StepClause      ::= 'by' Actor ( ',' Actor )*
+                  | 'when' Expr
+                  | 'requires' ExprList
+                  | 'with' 'selected'
+
+Parallel        ::= 'parallel' '{' Flow* '}' Join+
+
+/* LL(2): 'for' 'each' starts a loop; 'for' followed by a duration ends
+   the preceding expression (see Temporal). */
+ForEach         ::= 'for' 'each' Name 'in' Path '{' Flow* '}' Join+
+
+/* Several joins may watch the same branches:
+     join at least 1 then step partial_ship
+     join all        then step final_ship */
+Join            ::= 'join' JoinKind ( 'then' Step )?
+
+JoinKind        ::= 'all'
+                  | 'any'
+                  | 'at' 'least' Integer
+
+Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Flow )? '}'
+
+ChooseBranch    ::= 'when' Expr '->' Flow
+
+Wait            ::= WaitHead ( 'within' Duration 'else' Flow )?
+
+WaitHead        ::= 'wait' Name 'match' Path
+
+First           ::= 'first' '{' FirstBranch+ '}'
+
+FirstBranch     ::= ( WaitHead | 'after' Duration ) '->' Flow
+
+SubProcess      ::= 'call' 'process' Name ( 'with' Path )? 'async'?
+
+Invoke          ::= 'invoke' 'port' '(' Name ')' 'timeout' Duration
+
+Compensate      ::= 'on' 'failure' 'compensate' '{' Step* '}'
+
+
+/* ---------- A.8 Collection windows ---------- */
+
+Collect         ::= 'collect' Name 'match' Path '{' WindowClause* '}'
+
+WindowClause    ::= 'open' Trigger
+                  | 'close' Trigger ( 'or' Trigger )*
+                  | 'extend' Duration 'when' Name 'within' Duration 'of' 'close'
+                  | 'late' ( 'accept' 'within' Duration 'by' 'valid_at' | 'reject' )
+                  | 'keep' ( 'all' | ( 'first' | 'last' ) 'per' 'actor' )
+                  | 'select' Selection
+                  | 'price' Selection
+                  | 'ties' 'by' ( 'earliest' | 'latest' ) Path
+                  | 'if' 'none' '->' Flow
+                  | 'then' Step
+
+Trigger         ::= 'at' Path
+                  | 'on' 'first'? Name
+                  | 'after' Duration ( 'of' 'silence' )?
+                  | 'when' 'count' '>=' Integer
+                  | 'when' 'all' 'voted'
+
+Selection       ::= 'first'
+                  | 'last'
+                  | 'all'
+                  | 'nth' '(' Integer ')'
+                  | ( 'max' | 'min' | 'second' ) '(' Name ')'
+                  | Name          /* a consensus requirement */
+
+
+/* ---------- A.9 Boards and change requests ---------- */
+
+BoardDef        ::= 'board' DeclName '{' BoardClause* '}'
+
+BoardClause     ::= 'members' '[' Actor ( ',' Actor )* ']'
+                  | 'quorum' Integer
+                  | 'veto' Actor ( ',' Actor )*
+                  | 'humans' 'at' 'least' Integer
+                  | 'agents' ( 'advisory' | 'voting' )
+
+RequestDef      ::= 'request' RequestId String '{' RequestClause* '}'
+
+RequestClause   ::= 'goal' Name
+                  | 'affects' Path ( ',' Path )*
+                  | 'must' ExprList
+                  | 'owner' Actor
+                  | 'reviewer' Actor ( ',' Actor )*
+
+Actor           ::= Mention                 /* a person: @ayse            */
+                  | 'agent' '(' Name ')'    /* an agent                    */
+                  | 'role' '(' Name ')'     /* anyone holding a role       */
+                  | Name                    /* a board or other collective */
+
+
+/* ---------- A.10 Expressions ---------- */
+
+/* Precedence, from loosest to tightest: or, and, not, comparison.
+   There is no arithmetic and there are no user-defined functions; every
+   expression terminates. */
+
+ExprList        ::= Expr ( ',' Expr )*
+
+Expr            ::= AndExpr ( 'or' AndExpr )*
+
+AndExpr         ::= NotExpr ( 'and' NotExpr )*
+
+NotExpr         ::= 'not' NotExpr
+                  | Comparison
+
+Comparison      ::= Primary ( CompareOp Primary )? Temporal?
+
+CompareOp       ::= '=' | '!=' | '<' | '<=' | '>' | '>='
+
+/* Metric temporal operators:
+     owner != none within 48h of submitted
+     error_rate < 1% for 7d */
+Temporal        ::= 'within' Duration 'of' Path
+                  | 'for' Duration
+
+Primary         ::= Literal
+                  | Call
+                  | Path
+                  | '(' Expr ')'
+
+/* LL(2): a path followed by '(' is a call. */
+Call            ::= Path '(' ( Arg ( ',' Arg )* )? ')'
+
+Arg             ::= Expr
+                  | 'distinct' 'from' Path
+
+Path            ::= ( Name | 'self' ) ( '.' Name )*
+
+Literal         ::= Number
+                  | Percent
+                  | Money
+                  | Duration
+                  | String
+                  | Version
+                  | Mention
+                  | RequestId
+                  | 'none'
+                  | 'true'
+                  | 'false'
+
+
+/* =====================================================================
+   B. LEXICAL GRAMMAR
+   ===================================================================== */
+
+/* ---------- B.1 Source text ---------- */
+
+/* A file is UTF-8 text. Before tokenizing, the text is normalized to
+   Unicode NFC, so the same word typed on different keyboards gives the
+   same tokens. Tokens are matched longest first. */
+
+Whitespace      ::= ( #x20 | #x09 | #x0A | #x0D )+
+
+Comment         ::= '#' [^#x0A]*
+
+
+/* ---------- B.2 Names ---------- */
+
+/* A name is either a word or a run of emoji, never a mix of both.
+   Names are case-sensitive and are never case-folded.
+   A reserved word (B.6) is never a name. */
+Name            ::= Word
+                  | Emoji+
+
+/* Words follow Unicode Standard Annex #31 (default identifiers). */
+Word            ::= ( XidStart | '_' ) XidContinue*
+
+XidStart        ::= /* any code point with the Unicode property XID_Start */
+
+XidContinue     ::= /* any code point with the Unicode property XID_Continue */
+
+/* One user-perceived character (an extended grapheme cluster, Unicode
+   Standard Annex #29) that is an emoji: it starts with a code point that
+   has the property Extended_Pictographic, or it is a flag (a pair of
+   regional indicators) or a keycap sequence. Joined sequences (ZWJ),
+   skin-tone modifiers and variation selectors stay inside the cluster,
+   so 👨‍👩‍👧 and 👍🏽 are single emoji, and 👍 and 👍🏽 are different names. */
+Emoji           ::= /* see the comment above */
+
+
+/* ---------- B.3 Numbers and quantities ---------- */
+
+Digit           ::= [0-9]
+
+Integer         ::= Digit+
+
+/* Underscores group digits: 10_000 */
+Number          ::= Digit ( '_'? Digit )* ( '.' Digit ( '_'? Digit )* )?
+
+Percent         ::= Number '%'
+
+/* A number, whitespace, and an ISO 4217 currency code form one token:
+   10_000 EUR */
+Money           ::= Number Whitespace CurrencyCode
+
+CurrencyCode    ::= [A-Z] [A-Z] [A-Z]
+
+/* No space between the number and the unit: 30s, 5m, 48h, 7d, 2w */
+Duration        ::= Number DurationUnit
+
+DurationUnit    ::= 'ms' | 's' | 'm' | 'h' | 'd' | 'w'
+
+
+/* ---------- B.4 Versions, identifiers and mentions ---------- */
+
+/* v4, v2.1. A word of this form is always a version, never a name. */
+Version         ::= 'v' Digit+ ( '.' Digit+ )*
+
+/* REQ-481 */
+RequestId       ::= [A-Z]+ '-' Digit+
+
+/* @ayse */
+Mention         ::= '@' Word
+
+
+/* ---------- B.5 Strings ---------- */
+
+String          ::= '"' ( StringChar | Escape )* '"'
+
+StringChar      ::= [^"\#x0A]
+
+Escape          ::= '\' ( '"' | '\' | 'n' | 't' | 'u{' HexDigit+ '}' )
+
+HexDigit        ::= [0-9a-fA-F]
+
+
+/* ---------- B.6 Reserved words ---------- */
+
+/* These words start a definition or have a fixed meaning in every
+   expression, so they can never be names. Every other keyword in this
+   grammar is contextual. */
+Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
+                  | 'enum'    | 'namespace'   | 'tag'     | 'rule'
+                  | 'requirement' | 'process' | 'board'   | 'request'
+                  | 'derive'
+                  | 'and'     | 'or'          | 'not'
+                  | 'self'    | 'none'        | 'true'    | 'false'
+
+
+/* ---------- B.7 Symbols ---------- */
+
+Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
+                  | ':' | ',' | '.' | '->'
+                  | '=' | '!=' | '<' | '<=' | '>' | '>='
