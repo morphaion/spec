@@ -96,7 +96,7 @@ A failed check loops back as a new issue; a completed request leaves behind know
 
 ## 4. Worked examples
 
-Three scenarios from different worlds show the same concepts at work. They are illustrations of the model, not reports of a running system.
+Four scenarios from different worlds show the same concepts at work. They are illustrations of the model, not reports of a running system.
 
 ### 4.1 A software change
 
@@ -126,6 +126,18 @@ An architecture board of three people and one review agent must approve a move f
 - The board's rule, at least three approvals and no veto from the security lead, is a **requirement**. Agent votes are advisory, and at least one human approval is required.
 - When the requirement is met, the decision event is produced by the board as a **collective actor**, and its causes point to the individual votes.
 - The decision becomes **knowledge** of the *decision* kind, linked to the components it affects. A year later, anyone can ask why messaging is asynchronous, who decided, and what they knew at the time.
+
+### 4.4 Compliance with a standard
+
+An organization wants to know where its processes fall short of an information security standard such as ISO/IEC 27001.
+
+- The standard is written once as a library of **requirements**, each pointing to its clause. The text of the standard is not needed, only its clause numbers.
+- The organization's reading of each clause is **knowledge**: a concrete rule that says which requirement it satisfies, or a decision that the requirement does not apply, with a reason.
+- Its processes are **components**, and each step says which rule it implements and which **evidence event** it records.
+- Comparing the two models is a formal check. Each requirement is proven, refuted with a concrete counterexample (a branch that skips an access review, a requester who can approve their own request), missing evidence, uncovered, excluded, or left to a named person's judgement.
+- Because changing a process is a **request**, the same check runs before the change is applied. Because every event has two timestamps, an auditor can ask whether the organization was compliant on the audit date, as known on that date.
+
+A worked version is in the specification repository under `examples/iso27001`.
 
 ## 5. Architecture
 

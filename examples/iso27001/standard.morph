@@ -1,0 +1,35 @@
+# A small slice of ISO/IEC 27001:2022, written as a requirement library.
+#
+# Only clause numbers are referenced. The text of the standard is not
+# reproduced; each `because` is our own one-line summary. A library states
+# what must be true. It says nothing about how an organization does it.
+
+requirement A_5_3 on Organization {
+  because "Conflicting duties are kept apart"
+  source  standard("ISO/IEC 27001:2022", "A.5.3")
+}
+
+requirement A_5_18 on Organization {
+  because "Access rights are granted, reviewed and removed in a controlled way"
+  source  standard("ISO/IEC 27001:2022", "A.5.18")
+}
+
+requirement A_5_24 on Organization {
+  because "Incidents are handled through a planned and recorded process"
+  source  standard("ISO/IEC 27001:2022", "A.5.24")
+}
+
+requirement A_7_4 on Organization {
+  because "Premises are monitored for unauthorized physical access"
+  source  standard("ISO/IEC 27001:2022", "A.7.4")
+}
+
+requirement A_8_13 on Organization {
+  because "Backups are taken and tested"
+  source  standard("ISO/IEC 27001:2022", "A.8.13")
+}
+
+requirement C_6_1_2 on Organization {
+  because "Information security risks are assessed against defined criteria"
+  source  standard("ISO/IEC 27001:2022", "6.1.2")
+}

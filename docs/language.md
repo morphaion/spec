@@ -469,7 +469,7 @@ The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so th
 ```
 File        ::= Import* Definition*
 Definition  ::= TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
-              | RuleDef | RequirementDef | ProcessDef | BoardDef | RequestDef | DeriveDef
+              | RuleDef | RequirementDef | ExcludeDef | ProcessDef | BoardDef | RequestDef | DeriveDef
 Member      ::= Field | LifecycleChain | Transition | Guard | Migrate
 Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke
 Expr        ::= AndExpr ( 'or' AndExpr )*
@@ -527,6 +527,7 @@ A model can therefore be written entirely in the business's own vocabulary while
 | `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks |
 | `morph apply` | Opens a type-change Request with the plan attached; after approval, records the change as one atomic event group |
 | `morph render` | Writes a slice of the current model as Morph, for review or as agent context |
+| `morph check --against <library>` | Compares the model with a standard or policy written as a requirement library and reports every gap (section 9) |
 
 A language server (LSP) gives editors completion, go-to-definition and inline errors.
 
@@ -575,7 +576,65 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
 
-## 9. Open questions
+## 9. Compliance and gap analysis
+
+A standard, a regulation or an internal policy can be written in Morph like anything else. Comparing it with the model of what an organization actually does then becomes a formal check instead of a spreadsheet exercise. A worked example is in [`examples/iso27001`](../examples/iso27001/).
+
+### 9.1 Three layers
+
+| Layer | Written as | Says |
+|---|---|---|
+| **Standard** | `requirement` with a `source` | What must be true. Shared by every organization that adopts the standard. |
+| **Interpretation** | `rule … satisfies <requirement>`, or `exclude <requirement> because "…"` | How this organization reads each requirement: a concrete, checkable rule, or a decision that it does not apply |
+| **Practice** | types, processes, `step … satisfies <rule> records <Event>` | What the organization actually does, and which evidence each step leaves |
+
+```
+requirement A_5_3 on Organization {
+  because "Conflicting duties are kept apart"
+  source  standard("ISO/IEC 27001:2022", "A.5.3")
+}
+
+rule NoSelfApproval on AccessRequest satisfies A_5_3 {
+  require approver != requester
+  because "Nobody approves their own access"
+}
+
+exclude A_7_4 because "Fully remote company with no premises of its own"
+```
+
+Writing the interpretation is people's work. An agent may propose `satisfies` links and readings; like any agent-produced knowledge they stay *proposed* until an authorized actor approves them. The text of a standard is never needed in the model: a clause number in `source` and the organization's own summary are enough.
+
+### 9.2 What the comparison finds
+
+`morph check --against <library>` gives every requirement of the library one result:
+
+| Result | Meaning | How it is found |
+|---|---|---|
+| Proven | Every path of the process guarantees the rule, and the step records evidence | Model checking over the workflow net finds no counterexample |
+| Refuted | A rule exists, but the process does not guarantee it | The tool shows one path that breaks it, for example a branch that skips a review |
+| No evidence | A step claims to satisfy a rule but records no event | The step has no `records` clause |
+| Needs judgement | The rule depends on a human approval or a qualitative judgement | Reported with its owner and the date of the last approval |
+| Uncovered | No rule, step or exclusion refers to the requirement | Traceability over `satisfies` and `exclude` (Datalog) |
+| Excluded | A decision says the requirement does not apply | Shown with its reason, which can itself be reviewed |
+
+Beyond single requirements, the same checks used for any model apply across the layers: separation of duties (a role constraint that a process breaks), timing (a yearly requirement served by a process that runs every 18 months), contradictions between a standard and an internal policy, and the reverse direction: controls that no requirement asks for.
+
+### 9.3 Design time and run time
+
+- **Design time: model against model.** Can the defined processes satisfy the standard at all? Because a change to a process is a Request, `morph plan` shows which requirements a change would break before it is applied.
+- **Run time: events against model.** Did what actually happened satisfy the standard? People can step outside a well-designed process; the event history shows where. With valid and recorded time, an auditor's question "were we compliant on the audit date, as known on that date?" has an exact answer.
+
+### 9.4 Several standards and new versions
+
+- **Shared clauses.** Management system standards share one structure. When one organization adopts several of them, a rule may satisfy requirements from more than one library, and one piece of evidence serves all of them.
+- **A new edition of a standard** is a new version of its library. A `migrate` block maps old requirements to new ones, and `morph check` reports every old requirement that has no place in the new edition.
+
+### 9.5 Limits
+
+- **The result is only as good as the model.** A process model that does not match reality gives a false sense of compliance at design time. The run-time check closes this gap, because it looks at real events.
+- **Qualitative requirements** ("appropriate", "adequate") cannot be proven by a machine. The model records who judged them, when and on what basis, and shows when that judgement is due again.
+
+## 10. Open questions
 
 - **Name and extension:** `Morph` and `.morph` are working names.
 - **Expression library:** which built-in functions ship first (`approvals`, `tests.pass`, `contract.unchanged`, …), and how verification adapters register new ones.

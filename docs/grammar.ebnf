@@ -46,6 +46,7 @@ Definition      ::= TypeDef
                   | TagDef
                   | RuleDef
                   | RequirementDef
+                  | ExcludeDef
                   | ProcessDef
                   | BoardDef
                   | RequestDef
@@ -139,9 +140,16 @@ TagClause       ::= 'namespace' Name
 
 /* ---------- A.6 Rules, requirements and derivations ---------- */
 
-RuleDef         ::= 'rule' DeclName 'on' Scope '{' RuleClause* '}'
+/* 'satisfies' links a concrete rule to the requirements it implements,
+   for example an organization's reading of a clause of a standard. */
+RuleDef         ::= 'rule' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
 
-RequirementDef  ::= 'requirement' DeclName 'on' Scope '{' RuleClause* '}'
+RequirementDef  ::= 'requirement' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
+
+Satisfies       ::= 'satisfies' Path ( ',' Path )*
+
+/* A decision that a requirement does not apply, with its reason. */
+ExcludeDef      ::= 'exclude' Path ( ',' Path )* 'because' String
 
 Scope           ::= Name ( 'tagged' Name ( ',' Name )* )?
 
@@ -181,6 +189,8 @@ StepClause      ::= 'by' Actor ( ',' Actor )*
                   | 'when' Expr
                   | 'requires' ExprList
                   | 'with' 'selected'
+                  | Satisfies                   /* rules this step implements */
+                  | 'records' Name ( ',' Name )* /* evidence events it records  */
 
 Parallel        ::= 'parallel' '{' Flow* '}' Join+
 
@@ -413,7 +423,7 @@ HexDigit        ::= [0-9a-fA-F]
 Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
                   | 'enum'    | 'namespace'   | 'tag'     | 'rule'
                   | 'requirement' | 'process' | 'board'   | 'request'
-                  | 'derive'
+                  | 'derive'  | 'exclude'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
 

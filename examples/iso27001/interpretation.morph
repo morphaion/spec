@@ -1,0 +1,30 @@
+# How this organization reads the standard.
+#
+# Each rule is a concrete, checkable reading of a library requirement and
+# says which requirement it satisfies. Exclusions are decisions with a
+# reason. A requirement with neither stays open as a gap.
+
+import "standard.morph"
+import "processes.morph"
+
+rule NoSelfApproval on AccessRequest satisfies A_5_3 {
+  require approver != requester
+  because "Nobody approves their own access"
+}
+
+rule YearlyAccessReview on System satisfies A_5_18 {
+  require access_reviewed within 365d of previous_access_review
+  because "Every system's access rights are reviewed at least once a year"
+}
+
+rule IncidentsAreRecorded on Incident satisfies A_5_24 {
+  require triage.recorded
+  because "Every incident has a recorded triage"
+}
+
+rule RiskCriteriaApproved on Organization satisfies C_6_1_2 {
+  require approvals(role(SecurityOfficer)) >= 1 within 365d of risk_criteria_changed
+  because "Risk criteria are set and approved by the security officer"
+}
+
+exclude A_7_4 because "Fully remote company with no premises of its own"
