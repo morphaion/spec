@@ -16,7 +16,7 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 ## 2. Design principles
 
 1. **Declarative.** Morph says what must be true, never how to do it. There are no loops, no assignments and no user-defined functions.
-2. **Total.** Every expression terminates and can be analysed statically, like Datalog.
+2. **Total.** Every expression terminates and can be analysed statically, like Datalog. Arithmetic is linear and aggregates are stratified, which keeps every check decidable (section 8).
 3. **Typed.** Every name resolves to a type in the model. Units are types: `48h`, `10_000 EUR`, `v4`.
 4. **Reads like prose.** Keywords are plain English words, and only English: there are no localized keywords. A domain expert should be able to read a rule aloud.
 5. **Names in any language.** Everything the modeller names (types, fields, states, steps, tags, roles, rules, processes) may be written in any language and script, so a model can use the vocabulary of the business it describes. See section 5.1.
@@ -215,6 +215,109 @@ requirement StableErrorRate on PaymentService {
 
 `within` and `for` are the temporal operators; they compile to the temporal-logic conditions in the model.
 
+### Arithmetic and aggregates
+
+Conditions can compute. Arithmetic is linear (sums, differences, multiples of a constant, percentages), and aggregates summarize a relation, optionally filtered and over a recent window:
+
+```
+rule WithinBudget on PurchaseRequest {
+  require amount <= cost_center.budget
+                    - sum(r.amount for r in cost_center.requests where r.approved)
+}
+
+rule ThreeWayMatch on PurchaseRequest {
+  require abs(invoice.amount - amount) <= 2% of amount
+}
+
+derive split_order(r: PurchaseRequest) {
+  sum(x.amount for x in r.requester.requests
+      where x.supplier = r.supplier over last 7d) > 5_000 EUR
+}
+```
+
+`sum`, `count`, `min`, `max` and `avg` are reserved words. Two variables are never multiplied, and an aggregate never depends on itself; within those limits every condition stays decidable.
+
+### Metrics
+
+A measurement is declared before a requirement uses it, so its source is known and a typo is caught:
+
+```
+metric error_rate on Service from port(Monitoring)
+  query "rate(http_errors[5m]) / rate(http_requests[5m])" unit % every 1m
+
+requirement HealthyService on Service {
+  require error_rate < 0.5% for 30m
+}
+```
+
+### Calendars and schedules
+
+```
+calendar ReleaseFreeze {
+  zone    "Europe/Berlin"
+  freeze  "Fri 16:00-24:00", "2026-12-20..2027-01-05"
+}
+
+calendar BusinessDays {
+  zone     "Europe/Berlin"
+  working  "Mon-Fri 09:00-17:00"
+  holidays "DE-BE"
+}
+
+schedule PrimaryOnCall for role(OnCall)
+  rotates [@ayse, @mehmet, @deniz] every 1w starting "2026-12-07 09:00" in BusinessDays
+
+rule NoDeployInFreeze on Release {
+  require deploy_started not in ReleaseFreeze
+}
+
+requirement AnswerInTwoDays on Ticket {
+  require answered within 2d in BusinessDays of opened
+}
+```
+
+A schedule decides who holds a role at each moment. Swaps and overrides are events, so "who was on call at 03:12?" has an exact answer.
+
+### Personal data and visibility
+
+```
+type Application : Request {
+  candidate_name: Text   personal
+  cv:             File   personal
+  salary_offer:   Money  visible to role(HiringManager), role(HR)
+}
+
+event Scorecard sealed until submitted_by(reader) {
+  application: Application
+  score:       Integer
+}
+
+event Quote sealed until rfq.deadline visible to role(Buyer) {
+  rfq:   RFQ
+  price: Money
+}
+
+requirement CandidateDataErased on Application {
+  when    outcome = rejected
+  require personal_data.erased within 180d of decided
+}
+```
+
+- **`personal`** fields are stored apart from events, encrypted per person. Erasing destroys the key: the facts stay, the person can no longer be identified.
+- **`visible to`** limits who may read a type or a field.
+- **`sealed until`** records an event at once but hides its payload until the condition holds, for the reader in `reader`. Reading restricted or sealed data is itself recorded.
+
+### Waivers
+
+```
+requirement SecondInterview on Application {
+  require interviews >= 2
+  waivable by role(HeadOfHR)
+}
+```
+
+A waiver is a decision recorded at run time for one instance, with a reason, an approver and an expiry. Waived requirements are reported as waived, never as satisfied.
+
 ### Processes
 
 ```
@@ -265,6 +368,14 @@ request REQ-481 "Bulk payments" {
 - **`must`** lists completion requirements: was the work done right? The request cannot be done until each holds with evidence.
 - **`expects`** lists outcome requirements: did the work have the effect it was made for? They are measured after the request is done, within their window, and never block completion.
 - **`assumes`** names what the request rests on. Each assumption is recorded as *proposed* knowledge. When the window closes, a met outcome confirms it; a missed outcome refutes it and opens an Issue, even if every `must` passed.
+
+Outcomes can also be written on a request type as templates, measured for every instance:
+
+```
+type Application : Request {
+  expects review_rating >= meets within 180d of hired
+}
+```
 
 A goal is a request whose requirements are all outcomes; requests serve it through `goal`, which records a `contributes_to` relation. The model records what was expected and what was measured. It does not claim that one request caused the result, since several requests and outside factors can move the same measure.
 
@@ -346,6 +457,21 @@ first {
 ```
 
 Whichever happens first wins; the other branches are withdrawn.
+
+**Blocks and ending.** A branch holds one flow or a block of flows in braces. `end <result>` finishes the process instance with a named result and withdraws everything still running:
+
+```
+first {
+  wait MetricBreached match release.service -> {
+    step rollback by agent(Deployer)
+    end rolled_back
+  }
+  after 30m -> {
+    step widen by agent(Deployer)
+    first { … }
+  }
+}
+```
 
 **Collection windows.**
 
@@ -479,16 +605,17 @@ The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so th
 ```
 File        ::= Import* Definition*
 Definition  ::= TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
-              | RuleDef | RequirementDef | ExcludeDef | ProcessDef | BoardDef | RequestDef | DeriveDef
-Member      ::= Field | LifecycleChain | Transition | Guard | Migrate
-Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke
+              | RuleDef | RequirementDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
+              | ProcessDef | BoardDef | RequestDef | DeriveDef
+Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | Visibility | expects | assumes
+Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke | End
 Expr        ::= AndExpr ( 'or' AndExpr )*
 ```
 
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words.** Only the words that start a definition (`type`, `extend`, `event`, `rule`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
+- **Few reserved words.** Only the words that start a definition (`type`, `extend`, `event`, `rule`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 
@@ -566,7 +693,13 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `process` with `step`, `when`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
 | `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
 | `collect` | A coloured Petri-net place between two timed transitions, plus an aggregate over the collected tokens | The window always closes and always yields one deterministic result |
-| `rule`, `requirement` | A predicate over the state graph | Consistency: no two rules demand contradictory conditions |
+| `rule`, `requirement` | A predicate over the state graph, with linear arithmetic | Consistency: no two rules demand contradictory conditions (decidable by SMT) |
+| `sum`, `count`, `min`, `max`, `avg` | Stratified aggregation in Datalog | An aggregate never depends on itself; evaluation ends in one fixed point |
+| `metric` | A named observation, bound to a port, a query and a sampling interval | Every measure a requirement uses has a known source |
+| `calendar`, `schedule` | Sets of time intervals; a function from time to role holder, derived from events | Durations in business time are exact; the role holder at any moment is known |
+| `personal`, `visible to`, `sealed until` | A read-permission relation; payloads behind per-person keys | No role reads sealed data before its condition; erased data stays erased while the facts remain |
+| `waivable by` | A requirement whose result may be *waived* for one instance by a Decision | Waivers are counted apart from satisfied requirements |
+| Branch blocks, `end` | A sub-net per block; `end` is a transition to the final place that withdraws remaining tokens | Soundness still holds: an ended instance leaves nothing running |
 | `tag`, `namespace`, `broader` | A concept hierarchy (a partial order) with a classification relation | Every tag in use is defined; no cycles in `broader`; single-valued namespaces hold |
 | `within`, `for` | A formula of metric temporal logic | Deadlines and durations can be monitored and checked |
 | `expects`, `assumes` | An outcome formula evaluated over a window after completion, linked to the assumptions it tests | Completion never depends on an outcome; every closed window confirms or refutes its assumptions |
@@ -584,6 +717,9 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Responsibility gaps:** does every transition have at least one role permitted to perform it, or an event or a time that fires it?
 - **Part conflicts:** do two parts of one type declare the same field or lifecycle differently?
 - **Reaction conflicts:** can one event enable two transitions of the same entity at once, or can reactions keep triggering each other without end?
+- **Aggregate recursion:** does an aggregate depend, directly or through derivations, on its own result?
+- **Leaks:** can a role read a sealed or restricted payload, directly or through a derived fact, before it is allowed to?
+- **Retention coverage:** does every type with `personal` fields have an erasure requirement?
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
 
@@ -652,5 +788,5 @@ Beyond single requirements, the same checks used for any model apply across the 
 - **Name and extension:** `Morph` and `.morph` are working names.
 - **Expression library:** which built-in functions ship first (`approvals`, `tests.pass`, `contract.unchanged`, …), and how verification adapters register new ones.
 - **Modules:** how files are scoped per organization and team, and how a team overrides a shared rule.
-- **Units and calendars:** money with currency, working-day durations (`within 2 business days`).
+- **Units:** money with currency conversion, and physical units beyond time and money.
 - **Rendering for agents:** how much rationale (`because`) to include by default when Morph is used as context.

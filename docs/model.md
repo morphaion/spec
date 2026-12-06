@@ -47,6 +47,7 @@ type Event struct {
 - An entity's attributes are **not stored**. They are derived from its events.
 - Relations are created and ended by events, so every relation has a validity interval.
 - Events are the only immutable record. Everything else is computed from them.
+- **Personal data is the one exception to permanence.** It is not stored in event payloads but referenced from them, so it can be erased without rewriting history (see 4.13).
 
 ### Meta layer
 
@@ -84,7 +85,8 @@ The system starts from a tiny seed: the `Type` type, the `Actor` type and one sy
 Anything that can act: a human, an agent, a system, or a **collective** (board, committee, team).
 
 - Attributes: kind, capacity, cost quota
-- Relations: `member_of → Actor`, `has_permission → Component`, `expert_in → Knowledge`
+- Relations: `member_of → Actor`, `has_permission → Component`, `may_read → Type or field`, `expert_in → Knowledge`, `delegates → Actor` (see 6.2)
+- **Who holds a role** can be fixed, or follow a **schedule** (a rotation with overrides, see 4.9). Each handover is an event, so the holder at any moment is known exactly.
 - Events: `ActorRegistered`, `PermissionGranted`, `CapacityChanged`
 
 ### 4.2 Component
@@ -124,8 +126,11 @@ A verifiable condition on the state.
 - **Scope:** bound to a request (completion criterion) or **standing** (an invariant on components, the executable form of a Rule).
 - **Kind: completion or outcome.** A completion requirement is checked before a request can be done and blocks it until satisfied. An **outcome** requirement measures the effect in the world after the request is done, within a stated window ("manual payment work below 20 hours a week within 90 days"). It never blocks completion. When it is missed, an Issue appears and the assumptions the request rested on are refuted; when it is met, they are confirmed. A goal is a request whose requirements are all outcomes.
 - **Attribution is not claimed.** Several requests can serve one goal and outside factors move metrics too. The model records what was expected, when it was measured and what was found; it does not assert that one request caused the result.
-- **Template and instance:** a Request type carries requirement templates that are verified per instance.
+- **Template and instance:** a Request type carries requirement templates, completion and outcome alike, that are verified per instance. Quality of hire, for example, is an outcome template on the application type.
 - **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
+- **Metrics are declared,** not assumed: each names its observation port, its query, its unit and its sampling interval. A requirement can only refer to declared metrics.
+- **Arithmetic and aggregates:** conditions may use linear arithmetic (sums, differences, multiples by a constant, percentages) and aggregates (`sum`, `count`, `min`, `max`, `avg`) over relations and time windows, for example a budget check or a matching tolerance.
+- **Waivers:** a requirement may declare who can waive it. A waiver is a Decision with a reason, an approver, one instance and an expiry; it is reported, never silent (see 6.3).
 - **Time conditions:** deadlines, SLAs, durations ("below 1% for 7 days").
 - **Constraints:** budget, cost ceiling, resource limits.
 - **Guards:** lifecycle transitions and process branches (BPMN gateways) are guarded by requirements.
@@ -159,7 +164,8 @@ Part of a type definition: allowed states and transitions.
 ### 4.9 Time
 
 - **Bitemporal:** valid time (when it was true) and recorded time (when it was learned).
-- Calendars (working days, holidays) are used for SLA and deadline calculation.
+- **Calendars** (working hours, holidays, freeze periods, a time zone) are declared and named. Durations can be counted in a calendar ("within 2 days in business days"), and conditions can ask whether a moment falls in a calendar ("not during a release freeze").
+- **Schedules** say who holds a role when: a rotation, a start, an interval, and overrides recorded as events.
 - Periodic triggers create requests at fixed times.
 
 ### 4.10 State
@@ -183,6 +189,7 @@ Typed, directed links with validity intervals.
 - Responsibility (RACI): responsible, accountable, consulted, informed
 - Type: `instance_of`, `version_of`, `specializes`
 - Classification: `tagged` (see 4.12)
+- Authority: `delegates` (Actor → Actor, see 6.2)
 
 A schema decides which relation types may connect which entity types. ArchiMate's relation set is a good reference.
 
@@ -214,16 +221,33 @@ Rule of thumb: a measured or assigned value is a property; a class that many thi
 
 **Namespaces** (`team:payments`, `security:pci`) group tags. A namespace can be declared single-valued: an entity then carries at most one tag from it, and the tag behaves like a property while keeping a tag's description, hierarchy and rules.
 
+### 4.13 Personal data and erasure
+
+Data protection law gives people a right to have their personal data erased, and retention rules require it after a period. An append-only history must still allow that.
+
+- **Classification.** Fields that hold personal data are marked as personal.
+- **Separate store.** Values of personal fields are not written into event payloads. They live in a personal data store, encrypted with one key per data subject, and events hold only a reference.
+- **Erasure is an event.** Erasing destroys the data subject's key (crypto-shredding). The facts stay, such as "an application was rejected on this date by this panel"; the person behind them can no longer be identified. Every reference then resolves to an *erased* marker.
+- **Retention is a requirement.** "Erase a rejected candidate's data 180 days after the decision" is a standing requirement like any other, checked and reported.
+
+### 4.14 Visibility
+
+Permission to act and permission to read are separate.
+
+- **Read permission.** A type, or a single field, may be visible only to certain roles. By default everything is visible to every actor who may act on the entity.
+- **Sealed events.** An event type can be sealed until a condition holds: interview scorecards until the reader has submitted their own, supplier quotes until the deadline. The event is recorded at once, so its valid and recorded times stay honest; only its payload is hidden.
+- **Reads are recorded.** Reading sealed or restricted data is itself an event, so who saw what, and when, can be audited.
+
 ## 5. Axioms
 
 1. Every event has **exactly one** actor and two timestamps.
-2. State changes only through events. Events are never deleted.
+2. State changes only through events. Events are never deleted. Personal data they reference may be erased, leaving a marker (4.13).
 3. An event may have **several** causes.
 4. An event group is applied entirely or not at all.
 5. Every instance has exactly one type and one type version.
 6. Changing a type is a Request and carries a migration requirement for open instances.
 7. A Request cannot be completed until all its completion requirements are satisfied with evidence.
-8. Only an actor with permission may perform a lifecycle transition.
+8. Only an actor with permission may perform a lifecycle transition, or read restricted or sealed data. Permission may come through a valid delegation.
 9. **Collective decisions** are derived from individual events and a consensus requirement. The decision event belongs to the collective actor; its causes are the individual votes.
 10. If referenced knowledge changes, the requirement is re-evaluated.
 11. A violated standing requirement is an Issue.
@@ -243,6 +267,8 @@ Patterns are what people use. Each compiles to core concepts.
 | Periodic work | Time trigger + Request type |
 | Handover | Responsibility relation changed by an event + knowledge-transfer requirement |
 | Consensus decision | Request + consensus requirement + individual vote events + collective actor |
+| Delegation | `delegates` relation with a validity interval and a scope + limiting rules (6.2) |
+| Waiver | Decision scoped to one instance and one requirement + approver + expiry (6.3) |
 
 ### 6.1 Consensus
 
@@ -260,6 +286,22 @@ accepted(P)     :- approvals(P, N), quorum(P, K), N >= K, not vetoed(P).
 ```
 
 Mixed human and agent boards are allowed. Agent votes can be advisory or weighted lower, and a rule can require at least one human approval.
+
+### 6.2 Delegation
+
+An actor hands their authority to another for a period: the CFO on leave names a deputy for two weeks.
+
+- A `DelegationGranted` event creates a `delegates` relation from the delegator to the deputy, with a validity interval and a scope (which permissions, up to which limit). `DelegationRevoked` ends it early.
+- Permission checks follow valid delegations. Every action taken under a delegation records it among its causes, so "approved by the deputy on behalf of the CFO" is explicit.
+- Standard rules limit it: no delegation to oneself, none to the requester of the matter at hand, none beyond the delegator's own limit, and no chains unless allowed.
+
+### 6.3 Waivers
+
+A requirement does not apply to one instance, by exception: an internal candidate skips the second interview.
+
+- A requirement says whether it can be waived and by whom.
+- A waiver is a Decision: the requirement, the instance, the reason, the approver and an expiry. It is knowledge, so it is reviewable like any other.
+- Waived requirements are not satisfied, they are waived. Reports and compliance checks show them separately, so exceptions stay visible instead of disappearing into the numbers.
 
 ## 7. Derivations (Datalog sketch)
 
@@ -288,6 +330,17 @@ needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
 missed_outcome(R, Q) :- expects(R, Q), window_closed(Q, R), not held_in_window(Q, R).
 refuted(K)           :- assumes(R, K), missed_outcome(R, _).
 confirmed(K)         :- assumes(R, K), expects(R, _), window_closed(_, R), not missed_outcome(R, _).
+
+% Permission, directly or through a valid delegation
+may(A, P, T)         :- granted(A, P, T).
+may(A, P, T)         :- delegates(D, A, Scope, From, To), From =< T, T < To, covers(Scope, P), may(D, P, T).
+
+% Waived requirements are reported apart from satisfied ones
+waived(Q, I)         :- waiver(W, Q, I), approved(W), not expired(W).
+
+% Aggregate in a lower stratum: money already committed on a cost center
+committed(C, S)      :- S = sum{A : cost_center(R, C), amount(R, A), active(R)}.
+over_budget(R)       :- cost_center(R, C), amount(R, A), committed(C, S), budget(C, B), A + S > B.
 ```
 
 ## 8. Mathematical grounding
@@ -297,7 +350,8 @@ confirmed(K)         :- assumes(R, K), expects(R, _), window_closed(_, R), not m
 | State | Typed, labeled graph; the schema is a category |
 | Change | Graph transformations; fold over an event sequence |
 | Time | Bitemporal indexing |
-| Requirement | Predicates; temporal logic (LTL) for durations |
+| Requirement | Predicates with linear arithmetic (decidable, checked by SMT); temporal logic (LTL) for durations |
+| Aggregates | Stratified Datalog with aggregation: an aggregate only reads lower strata, so evaluation still ends in one fixed point |
 | Lifecycle | Guarded state machine; Petri nets for BPMN |
 | Impact and conflict | Transitive closure; set intersection |
 | Feedback loops | Fixed point (Knaster–Tarski), computed incrementally in Datalog |

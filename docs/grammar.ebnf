@@ -47,6 +47,9 @@ Definition      ::= TypeDef
                   | RuleDef
                   | RequirementDef
                   | ExcludeDef
+                  | MetricDef
+                  | CalendarDef
+                  | ScheduleDef
                   | ProcessDef
                   | BoardDef
                   | RequestDef
@@ -74,8 +77,18 @@ Member          ::= Field
                   | Transition
                   | Guard
                   | Migrate
+                  | Visibility
+                  | 'expects' ExprList            /* outcome template, per instance */
+                  | 'assumes' String ( ',' String )*
 
-Field           ::= DeclName ':' FieldType
+/* A field may hold personal data, which is stored apart from events and
+   can be erased, and may be readable only by some roles. */
+Field           ::= DeclName ':' FieldType FieldModifier*
+
+FieldModifier   ::= 'personal'
+                  | Visibility
+
+Visibility      ::= 'visible' 'to' Actor ( ',' Actor )*
 
 FieldType       ::= TypeRef
                   | 'enum' '{' DeclName ( ',' DeclName )* '}'
@@ -120,7 +133,11 @@ MigrateStatement::= Path '=' Expr                       /* set a value      */
 
 /* ---------- A.4 Events and enumerations ---------- */
 
-EventDef        ::= 'event' DeclName '{' Field* '}'
+/* A sealed event is recorded at once, but its payload is hidden until the
+   condition holds. 'reader' in the condition is the actor who reads. */
+EventDef        ::= 'event' DeclName Sealed? '{' Field* '}'
+
+Sealed          ::= 'sealed' 'until' Expr ( Visibility )?
 
 EnumDef         ::= 'enum' DeclName '{' DeclName ( ',' DeclName )* '}'
 
@@ -157,6 +174,26 @@ RuleClause      ::= 'when' Expr
                   | 'require' Expr
                   | 'because' String
                   | 'source' Expr
+                  | 'waivable' 'by' Actor ( ',' Actor )*
+
+/* A measurement taken through an observation port. */
+MetricDef       ::= 'metric' DeclName 'on' Name 'from' 'port' '(' Name ')'
+                    'query' String ( 'unit' ( Name | '%' ) )? ( 'every' Duration )?
+
+/* Working hours, holidays and freeze periods, in one time zone. The
+   strings use a small fixed format, for example "Mon-Fri 09:00-17:00",
+   "2026-12-20..2027-01-05" or "Fri 16:00-24:00". */
+CalendarDef     ::= 'calendar' DeclName '{' CalendarClause* '}'
+
+CalendarClause  ::= 'zone' String
+                  | 'working' String ( ',' String )*
+                  | 'holidays' String
+                  | 'freeze' String ( ',' String )*
+
+/* Who holds a role when. Overrides are recorded as events. */
+ScheduleDef     ::= 'schedule' DeclName 'for' Actor
+                    'rotates' '[' Actor ( ',' Actor )* ']'
+                    'every' Duration 'starting' String ( 'in' Name )?
 
 /* A Datalog-style derived relation. A parameter without a type is a
    constant, as in: derive tagged(c: Component, high_risk) { ... } */
@@ -182,6 +219,7 @@ Flow            ::= Step
                   | ForEach
                   | SubProcess
                   | Invoke
+                  | End
 
 Step            ::= 'step' DeclName StepClause* 'irreversible'?
 
@@ -207,17 +245,25 @@ JoinKind        ::= 'all'
                   | 'any'
                   | 'at' 'least' Integer
 
-Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Flow )? '}'
+/* A branch is one flow, or a block of flows run in sequence. */
+Branch          ::= Flow
+                  | '{' Flow* '}'
 
-ChooseBranch    ::= 'when' Expr '->' Flow
+/* Ends the process instance with a named result and withdraws every
+   branch still running. */
+End             ::= 'end' Name
 
-Wait            ::= WaitHead ( 'within' Duration 'else' Flow )?
+Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Branch )? '}'
+
+ChooseBranch    ::= 'when' Expr '->' Branch
+
+Wait            ::= WaitHead ( 'within' Duration 'else' Branch )?
 
 WaitHead        ::= 'wait' Name 'match' Path
 
 First           ::= 'first' '{' FirstBranch+ '}'
 
-FirstBranch     ::= ( WaitHead | 'after' Duration ) '->' Flow
+FirstBranch     ::= ( WaitHead | 'after' Duration ) '->' Branch
 
 SubProcess      ::= 'call' 'process' Name ( 'with' Path )? 'async'?
 
@@ -238,7 +284,7 @@ WindowClause    ::= 'open' Trigger
                   | 'select' Selection
                   | 'price' Selection
                   | 'ties' 'by' ( 'earliest' | 'latest' ) Path
-                  | 'if' 'none' '->' Flow
+                  | 'if' 'none' '->' Branch
                   | 'then' Step
 
 Trigger         ::= 'at' Path
@@ -287,9 +333,11 @@ Actor           ::= Mention                 /* a person: @ayse            */
 
 /* ---------- A.10 Expressions ---------- */
 
-/* Precedence, from loosest to tightest: or, and, not, comparison.
-   There is no arithmetic and there are no user-defined functions; every
-   expression terminates. */
+/* Precedence, from loosest to tightest: or, and, not, comparison, + and -,
+   * and /, unary minus. Arithmetic is linear: in a product or a quotient
+   one side must be a constant, which morph check enforces. There are no
+   user-defined functions, and an aggregate may not depend on itself, so
+   every expression terminates. */
 
 ExprList        ::= Expr ( ',' Expr )*
 
@@ -300,20 +348,40 @@ AndExpr         ::= NotExpr ( 'and' NotExpr )*
 NotExpr         ::= 'not' NotExpr
                   | Comparison
 
-Comparison      ::= Primary ( CompareOp Primary )? Temporal?
+Comparison      ::= Sum ( CompareOp Sum | 'not'? 'in' Path )? Temporal?
+
+Sum             ::= Product ( ( '+' | '-' ) Product )*
+
+Product         ::= Unary ( ( '*' | '/' ) Unary )*
+
+Unary           ::= '-' Unary
+                  | Primary
 
 CompareOp       ::= '=' | '!=' | '<' | '<=' | '>' | '>='
 
 /* Metric temporal operators:
      owner != none within 48h of submitted
      error_rate < 1% for 7d */
-Temporal        ::= 'within' Duration 'of' Path
+Temporal        ::= 'within' Duration ( 'in' Name )? 'of' Path
                   | 'for' Duration
 
 Primary         ::= Literal
+                  | Aggregate
+                  | PercentOf
                   | Call
                   | Path
                   | '(' Expr ')'
+
+/* sum(p.amount for p in cost_center.requests where p.active over last 30d)
+   The aggregate names are reserved, so 'sum (' always starts an aggregate.
+   LL(2): inside, 'for' followed by a name starts the generator, 'for'
+   followed by a duration is a temporal operator of the expression. */
+Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' )
+                    '(' Expr 'for' Name 'in' Path ( 'where' Expr )?
+                    ( 'over' 'last' Duration )? ')'
+
+/* 2% of amount */
+PercentOf       ::= Percent 'of' Primary
 
 /* LL(2): a path followed by '(' is a call. */
 Call            ::= Path '(' ( Arg ( ',' Arg )* )? ')'
@@ -425,11 +493,14 @@ HexDigit        ::= [0-9a-fA-F]
 
 /* These words start a definition or have a fixed meaning in every
    expression, so they can never be names. Every other keyword in this
-   grammar is contextual. */
+   grammar is contextual. The aggregate names are reserved so that an
+   aggregate is recognized from its first token. */
 Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
                   | 'enum'    | 'namespace'   | 'tag'     | 'rule'
                   | 'requirement' | 'process' | 'board'   | 'request'
-                  | 'derive'  | 'exclude'
+                  | 'derive'  | 'exclude'     | 'metric'  | 'calendar'
+                  | 'schedule'
+                  | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
 
@@ -439,3 +510,4 @@ Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
 Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
                   | ':' | ',' | '.' | '->'
                   | '=' | '!=' | '<' | '<=' | '>' | '>='
+                  | '+' | '-' | '*' | '/'

@@ -55,7 +55,7 @@ Morphaion has three layers: a core of three primitives, a standard library of el
 
 - **Entity:** an identity with a type. Its attributes are not stored; they are derived from the events that concern it.
 - **Relation:** a typed, directed link between two entities. Relations are created and ended by events, so every link has a period in which it held.
-- **Event:** the only immutable record. Each event has exactly one actor, the entities it affects, a payload, the list of events that caused it, and two timestamps: when it was true in the world and when the system learned it.
+- **Event:** the only immutable record. Each event has exactly one actor, the entities it affects, a payload, the list of events that caused it, and two timestamps: when it was true in the world and when the system learned it. Personal data is not written into events but referenced from them, so it can be erased when the law requires it while the history stays intact.
 
 On top sits a small type system. `Type` is an entity whose type is itself. A type defines its attributes, which relations it may have, which events may happen to it and its lifecycle. Types are defined and revised through events, so every definition is versioned. The system starts from a seed of three things (the `Type` type, the `Actor` type and one system actor); everything else, including the standard library, is loaded as data.
 
@@ -253,13 +253,13 @@ If Achieved(o, R) is false when the window closes, a missed-outcome issue is der
 **Axioms.**
 
 1. Every event has exactly one actor and both timestamps.
-2. State changes only through events; events are never deleted or modified.
+2. State changes only through events; events are never deleted or modified. Personal data they reference may be erased, leaving a marker.
 3. An event may have several causes.
 4. An event group is applied entirely or not at all.
 5. Every instance has exactly one type and one type version.
 6. Changing a type is a request and carries a migration requirement for open instances.
 7. A request cannot complete until all its completion requirements are satisfied with evidence.
-8. Only an actor with permission may perform a lifecycle transition.
+8. Only an actor with permission may perform a lifecycle transition, or read restricted or sealed data. Permission may come through a valid delegation.
 9. A collective decision is derived from individual events and a consensus requirement; it belongs to the collective actor and its causes are the individual votes.
 10. If knowledge referenced by a requirement changes, the requirement is re-evaluated.
 11. A violated standing requirement is an issue.

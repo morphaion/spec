@@ -1,0 +1,103 @@
+# Case 4: incident management
+#
+# Page whoever is on call, escalate when nobody acknowledges, mitigate,
+# keep customers informed, write a postmortem for serious incidents and
+# turn its findings into work and knowledge.
+#
+# Round 1 found GAP-1 and GAP-5 here; this version uses the constructs
+# added for them (docs/sufficiency-test.md).
+
+import "1-release.morph"   # Service, Release
+
+# An incident is an observed gap, so it is an Issue. The work to close it
+# and to prevent it again are Requests that address it.
+type Incident : Issue {
+  service:   Service
+  severity:  enum { sev1, sev2, sev3 }
+  caused_by: Release
+  details:   Text  visible to role(OnCall), role(SecurityLead)
+  lifecycle opened -> acknowledged -> mitigated -> resolved -> reviewed
+}
+
+type ActionItem : Request {
+  addresses: Incident
+  lifecycle open -> done
+}
+
+event Acknowledged        { incident: Incident  by: Person }
+event Mitigated           { incident: Incident }
+event PostmortemPublished { incident: Incident  findings: list of Text }
+
+calendar BusinessDays {
+  zone     "Europe/Berlin"
+  working  "Mon-Fri 09:00-17:00"
+  holidays "DE-BE"
+}
+
+schedule PrimaryOnCall for role(OnCall)
+  rotates [@ayse, @mehmet, @deniz] every 1w starting "2026-12-07 09:00"
+
+requirement AckSev1 on Incident {
+  when    severity = sev1
+  require acknowledged within 5m of opened
+}
+
+requirement ResolveSev1 on Incident {
+  when    severity = sev1
+  require resolved within 4h of opened
+}
+
+requirement PostmortemInTime on Incident {
+  when    severity = sev1
+  require reviewed within 5d in BusinessDays of resolved
+}
+
+rule LearningsReviewed on Incident {
+  when    severity = sev1
+  require approvals(role(IncidentLead)) >= 1 within 5d in BusinessDays of resolved
+  because "Every sev1 postmortem is reviewed and its learnings approved"
+}
+
+process IncidentResponse v1 {
+  step page by agent(Pager)
+
+  first {
+    wait Acknowledged match incident.id -> step mitigate by role(OnCall)
+    after 5m -> {
+      step escalate by agent(Pager)
+      wait Acknowledged match incident.id within 10m else step page_management by agent(Pager)
+      step mitigate_escalated by role(OnCall)
+    }
+  }
+
+  invoke port(StatusPage) timeout 10s
+
+  wait Mitigated match incident.id within 4h else step escalate_to_management by agent(Pager)
+
+  choose {
+    when incident.severity = sev1 -> step postmortem by role(IncidentLead)
+                                       records PostmortemPublished
+    otherwise                     -> { step close by role(OnCall)  end closed }
+  }
+
+  for each finding in incident.postmortem.findings {
+    call process ActionItemFlow with finding async
+  } join all
+
+  end reviewed
+}
+
+process ActionItemFlow v1 {
+  step plan   by role(IncidentLead)
+  step track  by role(EngineeringManager)
+}
+
+# Mean time to recovery per service over the last quarter.
+derive mttr(s: Service, d: Duration) {
+  d = avg(i.resolved_at - i.opened_at for i in s.incidents over last 90d)
+}
+
+# Incidents count against the release that caused them.
+derive release_incidents(r: Release, i: Incident) {
+  i.caused_by = r and i.severity = sev1
+}

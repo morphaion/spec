@@ -1,0 +1,93 @@
+# Case 2: hiring
+#
+# Fill a position: screen applications, run interviews with a panel,
+# decide together, make an offer that expires, and onboard. Personal data
+# of rejected candidates must be deleted after a retention period, and
+# interviewers must not see each other's scores before handing in their
+# own.
+#
+# Round 1 found GAP-1, GAP-2, GAP-3, GAP-7 and GAP-8 here; this version
+# uses the constructs added for them (docs/sufficiency-test.md).
+
+type Position : Request {
+  team: Team
+  lifecycle opened -> filled -> closed
+}
+
+type Application : Request {
+  candidate_name: Text    personal
+  cv:             File    personal
+  salary_offer:   Money   visible to role(HiringManager), role(HR)
+  position:       Position
+  internal:       Boolean
+  lifecycle applied -> screened -> interviewing -> decided -> offered -> hired
+  outcome:        enum { hired, rejected, withdrawn }
+
+  expects review_rating >= meets within 180d of hired
+  assumes "Structured interviews predict performance at six months"
+}
+
+event Scorecard sealed until submitted_by(reader) {
+  application: Application
+  score:       Integer
+  notes:       Text  personal
+}
+
+event OfferAccepted { application: Application }
+event OfferDeclined { application: Application }
+
+board HiringPanel {
+  members [role(HiringManager), role(Interviewer)]
+  quorum  2
+  veto    role(HiringManager)
+  humans  at least 2
+  agents  advisory
+}
+
+requirement CandidateDataErased on Application {
+  when    outcome = rejected
+  require personal_data.erased within 180d of decided
+  because "Data of rejected candidates is kept no longer than needed"
+}
+
+requirement TwoInterviews on Application {
+  require count(s for s in scorecards) >= 2
+  waivable by role(HeadOfHR)
+  because "Every hire is seen by at least two interviewers"
+}
+
+rule ClearSignal on Application {
+  require avg(s.score for s in scorecards) >= 3
+      and min(s.score for s in scorecards) >= 2
+  because "Hire only on a clear signal, with no strong objection"
+}
+
+process Hiring v1 {
+  step screen by role(Recruiter)
+
+  collect Scorecard match application.id {
+    open    on first Scorecard
+    close   when count >= 3 or after 5d
+    keep    last per actor
+    select  all
+    if none -> step reschedule by role(Recruiter)
+    then    step debrief with selected
+  }
+
+  choose {
+    when avg(s.score for s in selected) >= 3 -> step decide by HiringPanel
+    otherwise                                -> {
+      step reject by role(Recruiter)
+      end rejected
+    }
+  }
+
+  step offer by role(Recruiter)
+  first {
+    wait OfferAccepted match application.id -> step onboard by role(HR)
+    wait OfferDeclined match application.id -> { step reopen by role(Recruiter)  end declined }
+    after 7d                                -> { step expire by agent(Scheduler)  end expired }
+  }
+
+  end hired
+}

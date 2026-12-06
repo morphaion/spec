@@ -3,6 +3,7 @@
 ## Decisions
 
 - **2026-12-06: Own definition language.** Morphaion definitions (types, rules, requirements, processes, boards, change requests) are written in a dedicated declarative language, working name Morph. It compiles to model events through a check, plan and apply flow. Design draft: [`language.md`](language.md).
+- **2026-12-07: Nine extensions from the first sufficiency test.** Linear arithmetic and aggregates; erasure of personal data by crypto-shredding (axiom 2 amended); read permissions and sealed events (axiom 8 amended); metric declarations; calendars and schedules; delegation and waiver patterns; outcome templates on request types; branch blocks and `end`. Details: [`sufficiency-test.md`](sufficiency-test.md).
 
 ## Open decisions
 
@@ -14,7 +15,7 @@
 
 ## Next steps
 
-1. **Sufficiency test:** model 5 to 10 real, very different processes (software release, order, hiring, budget approval, incident, audit, supplier selection) and record every gap.
+1. **Sufficiency test:** model 5 to 10 real, very different processes (software release, order, hiring, budget approval, incident, audit, supplier selection) and record every gap. Round 1 is done: four cases, nine gaps, no new concept needed, all nine resolved ([`sufficiency-test.md`](sufficiency-test.md)). Round 2 uses processes of a real organization.
 2. **Competency questions:** list the questions the model must answer, for example:
    - Which open requests are affected if this rule changes?
    - Which components does this request touch, directly and indirectly?

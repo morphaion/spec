@@ -1,0 +1,90 @@
+# Case 1: a software release with a canary rollout
+#
+# Ship a new version of a payment service gradually. Widen the rollout
+# only while the service stays healthy, roll back automatically when it
+# does not, keep out of freeze periods, and find out afterwards whether
+# the release did what it was made for.
+#
+# Round 1 found GAP-1, GAP-4, GAP-5 and GAP-9 here; this version uses the
+# constructs added for them (docs/sufficiency-test.md).
+
+type Service : Component {
+  tier: enum { critical, standard, internal }
+}
+
+type Release : Request {
+  service: Service
+  version: Text
+  lifecycle planned -> approved -> rolling_out -> done
+  rollout: lifecycle staged -> canary -> partial -> full
+}
+
+event BuildSucceeded  { release: Release }
+event DeployStarted   { release: Release  share: Percent }
+event MetricBreached  { service: Service  measure: Text }
+event RolledBack      { release: Release }
+
+metric error_rate on Service from port(Monitoring)
+  query "rate(http_errors[5m]) / rate(http_requests[5m])" unit % every 1m
+
+metric auth_latency_p99 on Service from port(Monitoring)
+  query "histogram_quantile(0.99, auth_latency_seconds)" unit ms every 1m
+
+calendar ReleaseFreeze {
+  zone     "Europe/Berlin"
+  freeze   "Fri 16:00-24:00", "2026-12-20..2027-01-05"
+  holidays "DE-BE"
+}
+
+requirement HealthyService on Service {
+  require error_rate < 0.5% for 30m
+}
+
+rule ReleaseApproval on Release tagged pci {
+  require approvals(role(SecurityLead)) >= 1
+  because "Changes to card data handling need a security review"
+}
+
+rule NoDeployInFreeze on Release {
+  require deploy_started not in ReleaseFreeze
+  waivable by role(CTO)
+  because "No releases in freeze periods, unless the CTO accepts the risk"
+}
+
+process ReleaseTrain v1 {
+  step build    by agent(CI)              records BuildSucceeded
+  step approve  by role(ReleaseManager)   requires build.done
+  step canary   by agent(Deployer)        records DeployStarted
+
+  first {
+    wait MetricBreached match release.service -> {
+      step rollback by agent(Deployer) records RolledBack
+      end rolled_back
+    }
+    after 30m -> {
+      step widen by agent(Deployer) records DeployStarted
+      first {
+        wait MetricBreached match release.service -> {
+          step rollback_partial by agent(Deployer) records RolledBack
+          end rolled_back
+        }
+        after 2h -> step complete by agent(Deployer) records DeployStarted
+      }
+    }
+  }
+
+  end released
+
+  on failure compensate {
+    step restore_previous by agent(Deployer)
+  }
+}
+
+request REL-212 "Payment service 4.8: faster card authorization" {
+  affects  payment_service
+  must     tests.pass, contract.unchanged("api/v1"), HealthyService
+  expects  auth_latency_p99 <= 80% of baseline(auth_latency_p99) within 14d of done
+  assumes  "Most authorization latency comes from the fraud score call"
+  owner    agent(Coder)
+  reviewer @ayse
+}
