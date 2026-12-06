@@ -4,15 +4,17 @@
 
 # Morphaion specification
 
-**Form, change, relation, evolution, time.**
+**One formal model for systems that keep changing.**
+
+A governance and context layer for people and AI agents.
 
 > Everything is a typed entity, connected to others, changing over time through events produced by actors.
 
-Morphaion is a model for describing systems that keep changing: software projects, business processes, organizations. People and AI agents work on these systems side by side. Issue trackers like Jira were built to hand tasks from one person to another. Morphaion is built around the system itself, meaning its components, the knowledge behind them and how they change, so agents can work with full context and humans can see why things are the way they are.
+Software, business processes and organizations never stop changing, yet they are described in fragments: code, process diagrams, ERP settings, documents, task trackers. Morphaion brings them into one formal model of what exists, why it exists and how it changes over time. People and AI agents work in the same model: agents get the full context they need, every change is governed by explicit rules and approvals, and the effect of a change can be checked before it is made.
 
 > DDD models the domain of a business. Morphaion models how that domain changes over time.
 
-The name comes from Greek: *morphē* (form) + *aiōn* (age, long time). It means form through time.
+The name comes from Greek: *morphē* (form) + *aiōn* (age, long time). It means form through time, and the motto follows from it: *form, change, relation, evolution, time.*
 
 This repository holds the conceptual specification and the white paper. The reference implementation will live in [`morphaion/core`](https://github.com/morphaion/core).
 

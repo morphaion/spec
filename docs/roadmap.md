@@ -22,6 +22,6 @@
    - Why was this decision made, by whom, and based on what knowledge?
    - What did the system look like on a given date, as known at another date?
 3. **Prototype the core in Go:** primitives, type system, state fold, a simple Datalog evaluator, and one MCP adapter.
-4. **Writing:** a Medium series, starting with why Jira doesn't fit the agent era and the five pillars.
+4. **Writing:** a Medium series, starting with why changing systems need one formal model in the agent era, and the five pillars.
 5. **Name checks:** EUIPO, WIPO Global Brand Database (classes 9 and 42), TÜRKPATENT, domains (.com, .io, .ai, .dev), GitHub organization, social handles.
 6. **Publishing:** a technical report on Zenodo first; arXiv later, as a research paper with formal definitions and an evaluation (an endorser is needed for first-time submitters).

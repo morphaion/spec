@@ -4,26 +4,26 @@
 
 ## Abstract
 
-Morphaion is a conceptual model for systems that never stop changing: codebases, business processes and the organizations that run them. Today's work trackers record tasks handed from one person to another. They lose the context that AI agents need most: which parts of the system a change touches, which rules govern it, and why things are the way they are.
+Software, business processes and organizations never stop changing, yet they are described in fragments: code, process diagrams, ERP settings, documents, task trackers. Morphaion brings them into one formal model of what exists, why it exists and how it changes over time. People and AI agents work in the same model: agents get the full context they need, every change is governed by explicit rules and approvals, and the effect of a change can be checked before it is made.
 
-Morphaion models the system and its change instead of the ticket. It rests on three primitives (entity, relation, event), a type system in which types are themselves entities, and a standard library of eleven concepts: actor, component, knowledge, request, requirement, issue, event, relation, lifecycle, time and state. These form one loop: a gap becomes an intent, actors produce events, the state changes, requirements are checked, and what was learned becomes knowledge.
+The model rests on three primitives (entity, relation, event), a type system in which types are themselves entities, and a standard library of eleven concepts: actor, component, knowledge, request, requirement, issue, event, relation, lifecycle, time and state. These form one loop: a gap becomes an intent, actors produce events, the state changes, requirements are checked, and what was learned becomes knowledge.
 
 The model treats change and day-to-day operation as the same thing, can change its own definitions, and gives agents a first-class place with managed confidence in what they produce. This paper proposes the model, places it next to prior work (REA, DEMO, TOVE, CMMN, ArchiMate) and invites feedback before implementation.
 
 ## 1. The problem
 
-Issue trackers were designed to coordinate people. A ticket is a unit of handover: someone describes work, someone else picks it up, a status moves across a board. Fields, workflows and sprints are tuned to human speed and human attention.
+Every organization is a system that keeps changing: its software, its processes, its rules and its people. Yet nothing describes that system as a whole. Its parts are scattered across tools that each see one slice: code in repositories, processes in diagrams or ERP configuration, rules in policy documents, decisions in meetings and chat, work in task trackers. None of them records why the system is the way it is, and none can say what a change will affect before it is made.
 
-Agentic development breaks these assumptions in four ways.
+This was tolerable while people carried the missing context in their heads. It breaks down as AI agents take on real work, in four ways.
 
-- **Work is fast and fine-grained.** An agent can open and finish a change in minutes. Creating and grooming the ticket costs more than the work itself.
-- **Context matters more than status.** An agent needs to know which modules a change touches, which business rules apply, what was decided before and why. Trackers hold this, if at all, as free text scattered across tickets, wikis and people's heads.
-- **Done must be verifiable.** Acceptance criteria written in prose cannot be checked by a machine. An agent needs criteria it can run: tests, contracts, measurements, explicit approvals.
-- **Knowledge decays.** Every task re-collects the same context from scratch, and what an agent learns along the way is lost when the task closes.
+- **Change is fast and continuous.** Agents change code, configuration and process steps in minutes. A description of the system that is updated by hand, after the fact, is out of date before anyone reads it.
+- **Context matters more than status.** An agent needs to know which parts of the system a change touches, which rules apply, what was decided before and why. Today this lives, if anywhere, as free text spread across tools and people.
+- **Done must be verifiable.** Rules and acceptance criteria written in prose cannot be checked by a machine. Agents need conditions they can run: tests, contracts, measurements, explicit approvals.
+- **Knowledge decays.** Every change collects the same context again from scratch, and what is learned along the way is lost when the work ends.
 
-Vendors are adding agents to existing trackers, and a wave of lightweight, repository-based trackers for coding agents has appeared. Both keep the ticket as the centre. The missing piece is not a better ticket but a shared, living model of the system being changed, one that agents and people read and write together.
+Existing approaches each cover one part. Enterprise architecture models describe structure, but not how it changes over time. Process engines run processes, but do not reason about the software and rules behind them. Task trackers coordinate handovers between people. Vendors are adding agents to each of these tools, yet each tool still sees only its own slice. The missing piece is one shared, living and formal model of the system and its change: one that agents and people read and write together, and that can be checked mathematically.
 
-## 2. The idea: model the system, not the ticket
+## 2. The idea: one model for the system and its change
 
 Morphaion describes any changing system in one sentence:
 
@@ -142,7 +142,7 @@ flowchart LR
     subgraph Driven ports
         S["Storage<br/><small>event log, graph</small>"]
         R["Rule engine<br/><small>Datalog derivations</small>"]
-        W["Write-back<br/><small>Jira, GitHub, SAP</small>"]
+        W["Write-back<br/><small>Code hosts, ERP, CRM</small>"]
     end
     V["Verification<br/><small>tests, metrics, approvals</small>"]
     A --> Core
@@ -162,7 +162,7 @@ Every outside system is an adapter on a port; replacing one never changes the co
 - **Storage port:** an append-only event store and a graph projection. A relational database is enough to start.
 - **Rule port:** a Datalog-style engine derives status, impact, conflicts and violated rules, incrementally.
 - **Verification port:** each kind of requirement check (a test runner, a metric query, a contract check, a human approval) is an adapter. Adding a new kind never changes the core.
-- **Write-back port:** results flow back to Jira, GitHub or SAP.
+- **Write-back port:** results flow back to the tools where the work happens: code hosts, ERP and CRM systems, task trackers.
 
 The last point shapes adoption. Morphaion is meant to sit on top of the tools an organization already has, not to replace them. Existing trackers and systems of record become adapters. The core adds what they lack: one model of components, knowledge and change, with time and causality intact.
 

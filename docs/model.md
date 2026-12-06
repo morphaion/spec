@@ -300,7 +300,7 @@ needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
                     \           /
  [Code analysis] ── ┌───────────────────────┐ ── [Event store]
  [BPMN/ArchiMate] ──│ CORE                  │ ── [Graph store]
- [Jira / GitHub]  ──│ Entity, Relation,     │ ── [Rule engine (Datalog)]
+ [Code hosts]     ──│ Entity, Relation,     │ ── [Rule engine (Datalog)]
  [ERP / SAP]      ──│ Event + type system   │ ── [Notifications]
  [Monitoring]     ──└───────────────────────┘ ── [Write-back]
                                |
@@ -309,7 +309,7 @@ needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
 
 Verification is itself a port. The core only asks "is this requirement satisfied?". A test runner, a metrics query or a manager's approval answers. Adding a new kind of verification never touches the core.
 
-This is also the go-to-market shape: Morphaion sits **on top of** existing tools (Jira, GitHub, SAP) as adapters and unifies them in one model.
+This is also the go-to-market shape: Morphaion sits **on top of** existing tools (code hosts, ERP and CRM systems, task trackers) as adapters and unifies them in one model.
 
 ## 10. Prior art and what is new
 
