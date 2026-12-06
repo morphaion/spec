@@ -1,4 +1,8 @@
-# Morphaion
+<p align="center">
+  <img src="brand/morphaion-logo-512.png" alt="Morphaion logo" width="160">
+</p>
+
+# Morphaion specification
 
 **Form, change, relation, evolution, time.**
 
@@ -10,9 +14,19 @@ Morphaion is a model for describing systems that keep changing: software project
 
 The name comes from Greek: *morphē* (form) + *aiōn* (age, long time). It means form through time.
 
+This repository holds the conceptual specification and the white paper. The reference implementation will live in [`morphaion/core`](https://github.com/morphaion/core).
+
+## Read
+
+| Document | For | Contents |
+|---|---|---|
+| [White paper](docs/whitepaper.md) | Everyone, start here | The problem, the model, worked examples, architecture, prior art, formal appendix |
+| [Model specification](docs/model.md) | Implementers, researchers | Every concept, relation type, axiom, pattern and derivation rule |
+| [Roadmap](docs/roadmap.md) | Contributors | Open decisions and next steps |
+
 ## Status
 
-Early design. The conceptual model is specified in [`docs/model.md`](docs/model.md). The Go core in [`core/`](core/) is a starting point, not a working system yet.
+Version 0.1, a proposal. The model is written down but not yet validated against real processes or implemented. Work on the reference implementation has started in [`morphaion/core`](https://github.com/morphaion/core).
 
 ## The model in one screen
 
@@ -23,12 +37,11 @@ Early design. The conceptual model is specified in [`docs/model.md`](docs/model.
 | **Standard library (11 concepts)** | Actor, Component, Knowledge, Request, Requirement, Issue, Event, Relation, Lifecycle, Time, State |
 | **Patterns** | Approval flow, SLA and escalation, four eyes, periodic work, handover, consensus decision |
 
-### One loop
-
-```
-Issue → Request → Actors produce Events → State changes
-      → Requirements are evaluated → closed, or a new Issue
-      → what was learned is written back to Knowledge
+```mermaid
+flowchart LR
+    I["Issue"] --> R["Request"] --> E["Events"] --> S["State"] --> C{"Requirements met?"}
+    C -- "no: a new issue" --> I
+    C -- yes --> D["Request completes"] --> K["Knowledge"]
 ```
 
 ### Five pillars
@@ -41,35 +54,33 @@ Issue → Request → Actors produce Events → State changes
 | Evolution | *exelixis* | Type versions, accumulated knowledge |
 | Time | *chronos* | Bitemporal time, `State(t)` |
 
-## Architecture
+## Give feedback
 
-Hexagonal (ports and adapters). The core knows only the primitives, the type system and the rules. Everything else is an adapter:
+The most useful feedback is a counter-example:
 
-- **Driving ports:** actors (humans, agents over MCP), discovery (code, BPMN, ArchiMate, ERP), observation (errors, metrics, complaints)
-- **Driven ports:** storage (event store, graph store), rule engine (Datalog), write-back (Jira, GitHub, SAP), verification (tests, metrics, human approval)
+- a real process that does not fit the model,
+- a question the model should answer but cannot,
+- an existing standard that already solves part of the problem better.
+
+Open an issue or start a discussion. Every release of this repository is versioned (`v0.1`, `v0.2`, …) so the white paper can be cited by version.
 
 ## Repository layout
 
 ```
-morphaion/
+spec/
 ├── README.md
 ├── docs/
+│   ├── whitepaper.md     # The white paper
 │   ├── model.md          # Full specification of the model
 │   └── roadmap.md        # Open decisions and next steps
-├── brand/
-│   ├── morphaion-logo.svg
-│   ├── morphaion-logo-512.png
-│   └── morphaion-logo-1024.png
-└── core/                 # Go module: primitives, type system, ports, state fold
-```
-
-## Getting started
-
-```bash
-cd core
-go test ./...
+├── brand/                # Logo: SVG, PNG 512 and 1024
+└── agent-workbench/      # Working area for AI agents (plans, notes, handoffs)
 ```
 
 ## Prior art
 
-Morphaion stands on earlier work, and the model should be read next to it: REA (McCarthy, 1982), DEMO and Enterprise Ontology (Dietz), TOVE (Fox and Grüninger), CMMN, ArchiMate, UFO (Guizzardi), event sourcing and bitemporal databases. See `docs/model.md` for how Morphaion differs.
+Morphaion stands on earlier work, and the model should be read next to it: REA (McCarthy, 1982), DEMO and Enterprise Ontology (Dietz), TOVE (Fox and Grüninger), CMMN, ArchiMate, UFO (Guizzardi), event sourcing and bitemporal databases. See the white paper, section 6, for how Morphaion differs.
+
+## License
+
+Not chosen yet; see the open decisions in the [roadmap](docs/roadmap.md).

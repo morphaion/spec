@@ -8,12 +8,10 @@ Thumbs.db
 !.vscode/extensions.json
 *.swp
 
-# Go
-*.test
-*.out
-/core/bin/
-coverage.*
-go.work.sum
+# Document builds (PDF exports, site output)
+/build/
+/dist/
+*.pdf
 
 # Environment and secrets
 .env
