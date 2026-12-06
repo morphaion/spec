@@ -67,7 +67,7 @@ On top sits a small type system. `Type` is an entity whose type is itself. A typ
 | Component | Entity type | What is worked on: services, modules, process steps, roles, stock, documents |
 | Knowledge | Entity type | Concepts, rules and decisions, each with a source and a confidence: proposed, approved or retired |
 | Request | Entity type | An intent to bring the system to a state; covers changes (a feature) and operations (an order, a claim) |
-| Requirement | Entity type | A verifiable condition: a completion criterion of a request, or a standing rule on components |
+| Requirement | Entity type | A verifiable condition: a completion criterion of a request, an outcome measured after it, or a standing rule on components |
 | Issue | Entity type or derived | A gap: observed and reported, or derived from a violated requirement |
 | Event | Primitive | The facts that change state, including votes, approvals and evidence |
 | Relation | Primitive | Structure, flow, responsibility (RACI), justification, type and version links |
@@ -75,11 +75,13 @@ On top sits a small type system. `Type` is an entity whose type is itself. A typ
 | Time | Dimension | Valid time and recorded time; calendars and periodic triggers |
 | State | Derived | A snapshot computed from events, for any moment, as known at any moment |
 
-Many ideas that look like separate concepts reduce to these. Evidence is an event. An assumption is unapproved knowledge. An open question is an issue. A deadline or a budget is a requirement. A goal is the top of a request hierarchy.
+Many ideas that look like separate concepts reduce to these. Evidence is an event. An assumption is unapproved knowledge. An open question is an issue. A deadline or a budget is a requirement. A goal is the top of a request hierarchy, and its requirements are outcomes.
 
 ### 3.3 One loop
 
-Every process in Morphaion runs the same loop. A gap is noticed (an issue). Someone forms an intent to close it (a request). Actors, human or agent, produce events. The state changes. Requirements are evaluated: either the request completes, or a new issue appears. What was learned is written back as knowledge, first as *proposed*, then *approved* by someone with the authority to do so.
+Every process in Morphaion runs the same loop. A gap is noticed (an issue). Someone forms an intent to close it (a request). Actors, human or agent, produce events. The state changes. Requirements are evaluated: either the request completes, or a new issue appears. After completion, the intended outcome is measured: did the change have the effect it was made for? The answer confirms or refutes the assumptions the request rested on. What was learned is written back as knowledge, first as *proposed*, then *approved* by someone with the authority to do so.
+
+This separates output from outcome. Completion requirements ask whether the work was done right; outcome requirements ask whether it was the right work. A request can pass every test and still miss its goal, and the model makes that visible instead of closing the loop at *Done*.
 
 ```mermaid
 flowchart LR
@@ -89,10 +91,12 @@ flowchart LR
     S --> C{"Requirements<br/>met?"}
     C -- "no: a new issue" --> I
     C -- yes --> D["Request completes"]
-    D --> K["Knowledge<br/><small>proposed, then approved</small>"]
+    D --> O{"Outcome<br/>achieved?"}
+    O -- "no: a missed outcome" --> I
+    O -- yes --> K["Knowledge<br/><small>assumption confirmed</small>"]
 ```
 
-A failed check loops back as a new issue; a completed request leaves behind knowledge for the next one.
+A failed check loops back as a new issue. A missed outcome does too, and refutes the assumption behind the request; an achieved one confirms it and leaves knowledge for the next request.
 
 ## 4. Worked examples
 
@@ -107,6 +111,7 @@ A team adds bulk payments to a payment service.
 - **Knowledge:** the rule "a payment over the daily limit needs a second approval" applies to the payment service. The request inherits a requirement that enforces it.
 - **Requirements:** the test suite passes, the API contract is unchanged for existing clients, and the limit rule holds. Each is checked by its own verifier.
 - **Actors:** an agent writes the change and records test evidence. A human reviewer approves. The request can only reach *Done* when every requirement has evidence.
+- **Outcome:** the request expects manual payment work to fall below 20 hours a week within 90 days, and rests on the assumption that most of that work is single payments entered one by one. Ninety days after release the measure is checked. If it is missed, an issue opens and the assumption is refuted, even though every test passed.
 - **Learning:** the agent notices that refunds follow a different limit. It records this as *proposed* knowledge; a domain expert approves it, and the next change touching refunds sees it.
 
 ### 4.2 An insurance claim process
@@ -237,6 +242,14 @@ G(v, r) = \mathrm{fold}\big(\mathrm{apply},\ G_0,\ \{\, e \mid v(e) \le v \ \wed
 
 Requirements over a duration ("below 1% for seven days") are expressed in linear temporal logic.
 
+**Outcomes.** An outcome requirement o of a request R is not part of Complete(R, t). It is evaluated over a window w after the completion time t_R, and its result is attached to the assumptions K(R) the request rests on:
+
+```math
+\mathrm{Achieved}(o, R) \iff \exists\, t \in [\,t_R,\ t_R + w\,]:\ o(G(t)) = \top
+```
+
+If Achieved(o, R) is false when the window closes, a missed-outcome issue is derived and every k in K(R) is refuted.
+
 **Axioms.**
 
 1. Every event has exactly one actor and both timestamps.
@@ -245,13 +258,14 @@ Requirements over a duration ("below 1% for seven days") are expressed in linear
 4. An event group is applied entirely or not at all.
 5. Every instance has exactly one type and one type version.
 6. Changing a type is a request and carries a migration requirement for open instances.
-7. A request cannot complete until all its requirements are satisfied with evidence.
+7. A request cannot complete until all its completion requirements are satisfied with evidence.
 8. Only an actor with permission may perform a lifecycle transition.
 9. A collective decision is derived from individual events and a consensus requirement; it belongs to the collective actor and its causes are the individual votes.
 10. If knowledge referenced by a requirement changes, the requirement is re-evaluated.
 11. A violated standing requirement is an issue.
 12. Knowledge produced by an agent stays proposed until an authorized actor approves it.
 13. An assignment beyond an actor's capacity is an issue.
+14. An outcome requirement never blocks completion; a missed outcome is an issue and refutes the assumptions the request rested on.
 
 ## Appendix B. Derivation rules
 

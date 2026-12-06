@@ -253,10 +253,20 @@ request REQ-481 "Bulk payments" {
   goal     G7
   affects  payment
   must     tests.pass, contract.unchanged("api/v1"), SecondApproval
+  expects  weekly_manual_payment_hours < 20h within 90d of done
+  assumes  "Most manual payment work is single payments entered one by one"
   owner    agent(Coder)
   reviewer @ayse
 }
 ```
+
+`must` and `expects` separate output from outcome:
+
+- **`must`** lists completion requirements: was the work done right? The request cannot be done until each holds with evidence.
+- **`expects`** lists outcome requirements: did the work have the effect it was made for? They are measured after the request is done, within their window, and never block completion.
+- **`assumes`** names what the request rests on. Each assumption is recorded as *proposed* knowledge. When the window closes, a met outcome confirms it; a missed outcome refutes it and opens an Issue, even if every `must` passed.
+
+A goal is a request whose requirements are all outcomes; requests serve it through `goal`, which records a `contributes_to` relation. The model records what was expected and what was measured. It does not claim that one request caused the result, since several requests and outside factors can move the same measure.
 
 Change requests may be written in Morph, for example by an agent proposing work. Operational requests (orders, claims) are created through events by the systems that run them.
 
@@ -559,6 +569,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `rule`, `requirement` | A predicate over the state graph | Consistency: no two rules demand contradictory conditions |
 | `tag`, `namespace`, `broader` | A concept hierarchy (a partial order) with a classification relation | Every tag in use is defined; no cycles in `broader`; single-valued namespaces hold |
 | `within`, `for` | A formula of metric temporal logic | Deadlines and durations can be monitored and checked |
+| `expects`, `assumes` | An outcome formula evaluated over a window after completion, linked to the assumptions it tests | Completion never depends on an outcome; every closed window confirms or refutes its assumptions |
 | `board` | A threshold function over vote events | A decision is reached exactly when the quorum and veto conditions hold |
 | `derive` | A Datalog program; its meaning is the least fixed point | Derivations always terminate and give one result |
 | `migrate` | A map from the states of version n to those of version n+1 | Every open instance has a defined place in the new version |
@@ -616,6 +627,8 @@ Writing the interpretation is people's work. An agent may propose `satisfies` li
 | Needs judgement | The rule depends on a human approval or a qualitative judgement | Reported with its owner and the date of the last approval |
 | Uncovered | No rule, step or exclusion refers to the requirement | Traceability over `satisfies` and `exclude` (Datalog) |
 | Excluded | A decision says the requirement does not apply | Shown with its reason, which can itself be reviewed |
+
+Compliance is not the same as effect. A management system can prove every control and still miss what the standard is for, such as fewer incidents. Written as `expects` on the goals the controls serve, intended outcomes are measured beside the gap report, so both questions get an answer: are we compliant, and is it working?
 
 Beyond single requirements, the same checks used for any model apply across the layers: separation of duties (a role constraint that a process breaks), timing (a yearly requirement served by a process that runs every 18 months), contradictions between a standard and an internal policy, and the reverse direction: controls that no requirement asks for.
 

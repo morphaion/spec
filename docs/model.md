@@ -102,7 +102,7 @@ The thing that is worked on or changes: a service, module, process, activity, ro
 Meaning and justification. Subtypes: **Concept** (glossary), **Rule** (business constraint), **Decision** (with options and rationale).
 
 - Every piece of knowledge has a **source** (regulation, expert, document, agent inference, observation) and a **confidence**: *proposed* → *approved* → *retired*.
-- An **assumption** is knowledge that has not been approved.
+- An **assumption** is knowledge that has not been approved. A request may name the assumptions it rests on; the request's expected outcome then confirms or refutes them (see 4.5).
 - Relations: `derived_from`, `applies_to → Component`, `justifies`, `contradicts`
 - Every Rule becomes executable through one or more standing Requirements.
 
@@ -114,6 +114,7 @@ The intent to bring the system into a certain state.
 - **Revision:** never overwritten; every `RequestRevised` event is a new revision.
 - **Relations:** hierarchy (goal → request → sub-request), dependency, supersession, split and merge, `addresses → Issue`, `affects → Component`, responsibility roles → Actor.
 - **Value and priority:** value, urgency, effort and contribution to a goal. Priority is derived.
+- **Output and outcome:** completion requirements say whether the work was done right; outcome requirements say whether it had the intended effect (see 4.5). A request also names the assumptions it rests on, and links to the goals it serves with `contributes_to`.
 - Change requests (a new feature, a process change) and operational requests (an order, a leave request, a claim) are the same concept.
 
 ### 4.5 Requirement
@@ -121,6 +122,8 @@ The intent to bring the system into a certain state.
 A verifiable condition on the state.
 
 - **Scope:** bound to a request (completion criterion) or **standing** (an invariant on components, the executable form of a Rule).
+- **Kind: completion or outcome.** A completion requirement is checked before a request can be done and blocks it until satisfied. An **outcome** requirement measures the effect in the world after the request is done, within a stated window ("manual payment work below 20 hours a week within 90 days"). It never blocks completion. When it is missed, an Issue appears and the assumptions the request rested on are refuted; when it is met, they are confirmed. A goal is a request whose requirements are all outcomes.
+- **Attribution is not claimed.** Several requests can serve one goal and outside factors move metrics too. The model records what was expected, when it was measured and what was found; it does not assert that one request caused the result.
 - **Template and instance:** a Request type carries requirement templates that are verified per instance.
 - **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
 - **Time conditions:** deadlines, SLAs, durations ("below 1% for 7 days").
@@ -134,7 +137,7 @@ A gap between what is expected and what is.
 
 - **Derived:** the state violates a requirement. Not stored; it exists while the violation holds.
 - **Observed:** reported by an actor before any rule covers it (a bug report, a complaint, a metric anomaly, a regulatory change).
-- Kinds: deviation, missing knowledge (an open question), conflict (two requests affect the same component, two rules contradict), risk.
+- Kinds: deviation, missing knowledge (an open question), conflict (two requests affect the same component, two rules contradict), risk, **missed outcome** (a request was done but did not have its intended effect).
 - Resolved observed issues produce new Knowledge and Requirements. This is how the system learns.
 
 ### 4.7 Event
@@ -174,6 +177,7 @@ Projections (open requests, component health, actor workload) and metrics (cycle
 Typed, directed links with validity intervals.
 
 - Structural: `part_of`, `depends_on`, `implements`, `groups`
+- Intent: `contributes_to` (request → goal), `assumes` (request → knowledge), `satisfies` (rule or step → requirement)
 - Flow: `precedes`, `triggers`, `parallel`, `conditional` (the condition is a requirement)
 - Knowledge: `justifies`, `references`, `evidences`, `contradicts`
 - Responsibility (RACI): responsible, accountable, consulted, informed
@@ -218,13 +222,14 @@ Rule of thumb: a measured or assigned value is a property; a class that many thi
 4. An event group is applied entirely or not at all.
 5. Every instance has exactly one type and one type version.
 6. Changing a type is a Request and carries a migration requirement for open instances.
-7. A Request cannot be completed until all its requirements are satisfied with evidence.
+7. A Request cannot be completed until all its completion requirements are satisfied with evidence.
 8. Only an actor with permission may perform a lifecycle transition.
 9. **Collective decisions** are derived from individual events and a consensus requirement. The decision event belongs to the collective actor; its causes are the individual votes.
 10. If referenced knowledge changes, the requirement is re-evaluated.
 11. A violated standing requirement is an Issue.
 12. Knowledge produced by an agent stays *proposed* until an authorized actor approves it.
 13. An assignment beyond an actor's capacity is an Issue.
+14. An outcome requirement never blocks completion. It is evaluated in its window after the request is done; a missed outcome is an Issue and refutes the assumptions the request rested on.
 
 ## 6. Patterns
 
@@ -278,6 +283,11 @@ conflict(R1, R2) :- impacted(R1, C), impacted(R2, C), R1 != R2, active(R1), acti
 
 % A changed rule invalidates the evidence that relied on it
 needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
+
+% Outcomes: measured after completion, they confirm or refute assumptions
+missed_outcome(R, Q) :- expects(R, Q), window_closed(Q, R), not held_in_window(Q, R).
+refuted(K)           :- assumes(R, K), missed_outcome(R, _).
+confirmed(K)         :- assumes(R, K), expects(R, _), window_closed(_, R), not missed_outcome(R, _).
 ```
 
 ## 8. Mathematical grounding

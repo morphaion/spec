@@ -267,9 +267,15 @@ BoardClause     ::= 'members' '[' Actor ( ',' Actor )* ']'
 
 RequestDef      ::= 'request' RequestId String '{' RequestClause* '}'
 
+/* 'must': completion requirements, checked before the request is done.
+   'expects': outcome requirements, measured after it is done; they never
+   block completion. 'assumes': what the request rests on, confirmed or
+   refuted when the outcome window closes. */
 RequestClause   ::= 'goal' Name
                   | 'affects' Path ( ',' Path )*
                   | 'must' ExprList
+                  | 'expects' ExprList
+                  | 'assumes' String ( ',' String )*
                   | 'owner' Actor
                   | 'reviewer' Actor ( ',' Actor )*
 
