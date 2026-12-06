@@ -19,10 +19,36 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 2. **Total.** Every expression terminates and can be analysed statically, like Datalog.
 3. **Typed.** Every name resolves to a type in the model. Units are types: `48h`, `10_000 EUR`, `v4`.
 4. **Reads like prose.** Keywords are plain English words, and only English: there are no localized keywords. A domain expert should be able to read a rule aloud.
-5. **One way to say a thing.** A canonical formatter (`morph fmt`) fixes layout, so diffs show only meaning.
-6. **Definitions are code, running work is data.** Types, rules, processes and boards are written in Morph. Individual orders, claims or votes are events; Morph only renders them for reading.
+5. **Names in any language.** Everything the modeller names (types, fields, states, steps, tags, roles, rules, processes) may be written in any language and script, so a model can use the vocabulary of the business it describes. See section 5.1.
+6. **One way to say a thing.** A canonical formatter (`morph fmt`) fixes layout, so diffs show only meaning.
+7. **Definitions are code, running work is data.** Types, rules, processes and boards are written in Morph. Individual orders, claims or votes are events; Morph only renders them for reading.
 
 ## 3. A tour
+
+### A first example
+
+Someone is sad. Someone else tells a joke. When the sad person likes the joke, their mood turns into a smile, and a second liked joke turns it into laughter.
+
+```
+type Person : Actor {
+  mood: lifecycle 😢 -> 🙂 -> 😄
+
+  transition 😢 -> 🙂 on 👍 where 👍.to.heard_by(self)
+  transition 🙂 -> 😄 on 👍 where 👍.to.heard_by(self)
+}
+
+event Joke {
+  by:   Person
+  text: Text
+}
+
+event 👍 {
+  by: Person
+  to: Joke
+}
+```
+
+Nothing here is specific to business. A type has a state (`mood`), events happen (`Joke`, `👍`), and a transition fires on its own when a matching event arrives. When it fires, the system records the change as an event whose cause is the `👍`, so the question "how was this person at 20:15 yesterday, and why?" has an exact answer. Orders, claims and deployments work the same way.
 
 ### Types
 
@@ -48,6 +74,30 @@ type Claim : Request {
   }
 }
 ```
+
+### Events and reactions
+
+Event types are declared with their fields:
+
+```
+event PaymentReceived {
+  order:  Order
+  amount: Money
+}
+```
+
+A transition can be performed by an actor (`by role(...)`), fired by time (`after 30d`), or fired by an event (`on <Event>`). An event-triggered transition is a reaction: when a matching event is recorded and the `where` condition holds, the system performs the transition and records it with the triggering event as its cause.
+
+```
+type Order : Request {
+  lifecycle placed -> paid -> shipped
+
+  transition placed -> paid on PaymentReceived
+    where PaymentReceived.order = self and PaymentReceived.amount >= self.total
+}
+```
+
+A type may carry more than one lifecycle, each as a named field (`mood: lifecycle …`), when an entity has independent states.
 
 ### Rules
 
@@ -387,16 +437,19 @@ The constructs cover the most used patterns from the Workflow Patterns catalogue
 ```
 file         = { import } { definition } ;
 import       = "import" string ;
-definition   = type | enum | namespace | tag | rule | requirement | process | board | request | derive ;
+definition   = type | event | enum | namespace | tag | rule | requirement | process | board | request | derive ;
 
 type         = "type" Name [ ":" Name ] "{" { field | lifecycle | transition } "}" ;
-field        = name ":" ( typeRef | "enum" "{" name { "," name } "}" | "open" ) ;
+event        = "event" Name "{" { field } "}" ;
+field        = name ":" ( typeRef | "enum" "{" name { "," name } "}" | "open"
+                        | "lifecycle" name { "->" name } ) ;
 namespace    = "namespace" name [ "single" ] ;
 tag          = "tag" name [ string ] "{" { tagClause } "}" ;
 tagClause    = "namespace" name | "broader" name | "synonyms" string { "," string }
              | "owner" value | "deprecated" [ "replaced_by" name ] ;
 lifecycle    = "lifecycle" name { "->" name } ;
-transition   = "transition" name "->" name "{" { clause } "}" ;
+transition   = "transition" name "->" name
+               ( "on" Name [ "where" expr ] | "after" duration | "{" { clause } "}" ) ;
 
 rule         = "rule" Name "on" scope "{" { clause } "}" ;
 requirement  = "requirement" Name "on" scope "{" { clause } "}" ;
@@ -451,6 +504,40 @@ literal      = number [ unit ] | duration | string | version | mention | Id ;
 
 Names in `PascalCase` are types and definitions; names in `snake_case` are fields, steps and states. `@name` is a person, `agent(Name)` an agent, `role(Name)` a role.
 
+### 5.1 Names in any language
+
+Keywords are fixed and English. Names are free: any identifier the modeller chooses may use any language and script.
+
+```
+type Schadensfall : Request {
+  betrag: Money
+  lifecycle gemeldet -> geprüft -> bezahlt
+}
+
+process 審査 v1 {
+  step 受付  by role(窓口)
+  step 判定  by role(審査員)
+}
+
+tag datenschutz "Contains personal data" {
+  namespace compliance
+}
+```
+
+Rules for names:
+
+- **Identifier syntax** follows the Unicode identifier rules (Unicode Standard Annex #31): a letter of any script, then letters, digits, combining marks and `_`. Keywords cannot be used as names.
+- **Normalization.** Names are compared after Unicode normalization to NFC, so the same word typed on different keyboards is the same name. `morph fmt` writes names in NFC.
+- **Exact matching.** Names are case-sensitive and never case-folded. Case mappings differ between languages (the dotted and dotless i are the usual example), so folding would make the same file mean different things in different locales.
+- **Case conventions** (`PascalCase` for types, `snake_case` for fields and steps) apply only to scripts that have letter case. In other scripts any form is accepted; `morph check` uses the declaration, not the spelling, to tell a type from a field.
+- **Confusable names.** `morph check` warns when two names in one model look alike but differ (for example a Latin `a` and a Cyrillic `а`), and when one name mixes scripts (Unicode Technical Standard #39). This prevents look-alike names from hiding a different rule.
+- **Emoji are names too.** Unicode's default identifier rules do not count emoji as letters; Morph extends them so that an emoji, or a run of emoji, is a valid name (`😢`, `👍`, `🚀`). An emoji is taken as one user-perceived character (a grapheme cluster), so joined sequences such as 👨‍👩‍👧 and skin-tone variants are single names.
+- **Look-alike emoji.** Skin-tone and presentation variants are distinct names (`👍` is not `👍🏽`). `morph check` warns when one model uses names that differ only by such a variant, or emoji that are easily mistaken for each other (😀 and 😃).
+- **A plain alias.** Any name, emoji or not, may carry an alias that is easier to type or search: `😢 as sad`. Both refer to the same thing; `morph fmt` keeps the form the author used.
+- **Strings are free text.** Descriptions, `because` rationales and tag labels are plain strings in any language.
+
+A model can therefore be written entirely in the business's own vocabulary while the language around it stays the same everywhere.
+
 ## 6. Toolchain
 
 | Command | What it does |
@@ -483,6 +570,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 |---|---|---|
 | `type` + fields + relations | A sort in a typed graph schema (a category of types and relation labels) | Every relation in the model connects allowed types |
 | `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles | Which states are reachable; no instance gets stuck |
+| `event`, `transition … on` | Event types as sorts; reactions as transitions labelled by an event type and a guard | At most one reaction fires per event and entity; reactions cannot trigger each other in an endless loop |
 | `process` with `step`, `when`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
 | `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
 | `collect` | A coloured Petri-net place between two timed transitions, plus an aggregate over the collected tokens | The window always closes and always yields one deterministic result |
@@ -500,7 +588,8 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Deadlock:** is there a state from which no transition is allowed for anyone?
 - **Rule conflicts:** do two rules require incompatible conditions on the same component?
 - **Migration coverage:** does every state of the old version map to a state of the new one?
-- **Responsibility gaps:** does every transition have at least one role permitted to perform it?
+- **Responsibility gaps:** does every transition have at least one role permitted to perform it, or an event or a time that fires it?
+- **Reaction conflicts:** can one event enable two transitions of the same entity at once, or can reactions keep triggering each other without end?
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
 
