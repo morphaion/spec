@@ -68,7 +68,7 @@ DeclName        ::= Name ( 'as' Name )?
 /* A type is declared exactly once, with 'type'. Any number of 'extend'
    blocks, in any file, add members to it. The compiler merges all parts:
    members are united and guards are joined with 'and'. */
-TypeDef         ::= 'type' DeclName ( ':' Name )? '{' Member* '}'
+TypeDef         ::= 'type' DeclName ( ':' Name )? Visibility? '{' Member* '}'
 
 ExtendDef       ::= 'extend' Name '{' Member* '}'
 
@@ -77,12 +77,15 @@ Member          ::= Field
                   | Transition
                   | Guard
                   | Migrate
-                  | Visibility
                   | 'expects' ExprList            /* outcome template, per instance */
                   | 'assumes' String ( ',' String )*
 
 /* A field may hold personal data, which is stored apart from events and
-   can be erased, and may be readable only by some roles. */
+   can be erased, and may be readable only by some roles. Visibility of a
+   whole type is written in its header, so a 'visible to' after a field
+   always belongs to that field.
+   LL(2): a member that starts with 'lifecycle', 'expects' or 'assumes'
+   is a field when the next token is ':'. */
 Field           ::= DeclName ':' FieldType FieldModifier*
 
 FieldModifier   ::= 'personal'
@@ -223,8 +226,10 @@ Flow            ::= Step
 
 Step            ::= 'step' DeclName StepClause* 'irreversible'?
 
+/* A step's own guard is 'only if', so that a 'when' inside a choose always
+   starts the next branch. */
 StepClause      ::= 'by' Actor ( ',' Actor )*
-                  | 'when' Expr
+                  | 'only' 'if' Expr
                   | 'requires' ExprList
                   | 'with' 'selected'
                   | Satisfies                   /* rules this step implements */
@@ -380,7 +385,9 @@ Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' )
                     '(' Expr 'for' Name 'in' Path ( 'where' Expr )?
                     ( 'over' 'last' Duration )? ')'
 
-/* 2% of amount */
+/* 2% of amount
+   LL(2): a Percent followed by 'of' starts PercentOf; otherwise it is a
+   literal. */
 PercentOf       ::= Percent 'of' Primary
 
 /* LL(2): a path followed by '(' is a call. */
@@ -510,4 +517,4 @@ Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
 Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
                   | ':' | ',' | '.' | '->'
                   | '=' | '!=' | '<' | '<=' | '>' | '>='
-                  | '+' | '-' | '*' | '/'
+                  | '+' | '-' | '*' | '/' | '%'

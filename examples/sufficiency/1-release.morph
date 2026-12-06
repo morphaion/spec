@@ -46,7 +46,7 @@ rule ReleaseApproval on Release tagged pci {
 }
 
 rule NoDeployInFreeze on Release {
-  require deploy_started not in ReleaseFreeze
+  require DeployStarted.valid_at not in ReleaseFreeze
   waivable by role(CTO)
   because "No releases in freeze periods, unless the CTO accepts the risk"
 }

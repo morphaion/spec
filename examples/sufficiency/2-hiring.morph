@@ -21,7 +21,7 @@ type Application : Request {
   position:       Position
   internal:       Boolean
   lifecycle applied -> screened -> interviewing -> decided -> offered -> hired
-  outcome:        enum { hired, rejected, withdrawn }
+  result:         enum { hire, rejection, withdrawal }
 
   expects review_rating >= meets within 180d of hired
   assumes "Structured interviews predict performance at six months"
@@ -45,7 +45,7 @@ board HiringPanel {
 }
 
 requirement CandidateDataErased on Application {
-  when    outcome = rejected
+  when    result = rejection
   require personal_data.erased within 180d of decided
   because "Data of rejected candidates is kept no longer than needed"
 }

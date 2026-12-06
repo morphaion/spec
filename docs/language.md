@@ -268,7 +268,7 @@ schedule PrimaryOnCall for role(OnCall)
   rotates [@ayse, @mehmet, @deniz] every 1w starting "2026-12-07 09:00" in BusinessDays
 
 rule NoDeployInFreeze on Release {
-  require deploy_started not in ReleaseFreeze
+  require DeployStarted.valid_at not in ReleaseFreeze
 }
 
 requirement AnswerInTwoDays on Ticket {
@@ -304,7 +304,7 @@ requirement CandidateDataErased on Application {
 ```
 
 - **`personal`** fields are stored apart from events, encrypted per person. Erasing destroys the key: the facts stay, the person can no longer be identified.
-- **`visible to`** limits who may read a type or a field.
+- **`visible to`** limits who may read a field, or a whole type when written in its header (`type Salary : Component visible to role(HR) { … }`).
 - **`sealed until`** records an event at once but hides its payload until the condition holds, for the reader in `reader`. Reading restricted or sealed data is itself recorded.
 
 ### Waivers
@@ -323,7 +323,7 @@ A waiver is a decision recorded at run time for one instance, with a reason, an 
 ```
 process ClaimHandling v4 {
   step intake       by role(ClaimsAgent)
-  step assessment   by role(Expert)      when claim.amount > 10_000 EUR
+  step assessment   by role(Expert)      only if claim.amount > 10_000 EUR
   step fraud_check  by agent(FraudBot)
   step payout       requires assessment.done, fraud_check.passed
 
@@ -333,7 +333,7 @@ process ClaimHandling v4 {
 }
 ```
 
-A process is a Component whose steps are child components joined by flow relations. `when` guards a branch; `requires` guards entry to a step. A new version must say how open instances migrate (axiom 6).
+A process is a Component whose steps are child components joined by flow relations. `only if` makes a step conditional; `requires` guards entry to a step. A new version must say how open instances migrate (axiom 6).
 
 ### Boards and consensus
 
@@ -607,7 +607,7 @@ File        ::= Import* Definition*
 Definition  ::= TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
               | RuleDef | RequirementDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
               | ProcessDef | BoardDef | RequestDef | DeriveDef
-Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | Visibility | expects | assumes
+Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | expects | assumes
 Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke | End
 Expr        ::= AndExpr ( 'or' AndExpr )*
 ```
@@ -690,7 +690,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles | Which states are reachable; no instance gets stuck |
 | `type` with `extend` parts | The merge of all parts: union of members, conjunction of guards | The aggregate does not depend on the order of parts; a part can never remove another part's members or weaken its guards |
 | `event`, `transition … on` | Event types as sorts; reactions as transitions labelled by an event type and a guard | At most one reaction fires per event and entity; reactions cannot trigger each other in an endless loop |
-| `process` with `step`, `when`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
+| `process` with `step`, `only if`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
 | `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
 | `collect` | A coloured Petri-net place between two timed transitions, plus an aggregate over the collected tokens | The window always closes and always yields one deterministic result |
 | `rule`, `requirement` | A predicate over the state graph, with linear arithmetic | Consistency: no two rules demand contradictory conditions (decidable by SMT) |
