@@ -20,7 +20,7 @@
   one package; the life of a physical product takes a few more.
 
     Layer 0  kernel        part A: module, import, type, extend, event,
-                           rule, derive, kind, expressions
+                           relate, rule, derive, kind, expressions
     Layer 1  basics        morph.lifecycle, morph.enum
     Layer 2  organization  morph.tags, morph.rules, morph.governance,
                            morph.vocabulary, morph.privacy
@@ -87,7 +87,8 @@ Import          ::= 'import' QName ( 'as' Name )?
 QName           ::= Name ( '.' Name )*
 
 /* 'internal' definitions are visible only inside their own module.
-   The kernel has six definitions.
+   The kernel has seven definitions, one for each primitive of the model
+   (type, event, relate), plus extend, rule, derive and kind.
    LL(2): 'kind' followed by a name starts a KindDef; 'internal' followed
    by a definition marks it internal. Everything else is an instance of a
    kind that an imported package declares (part C). */
@@ -96,6 +97,7 @@ Definition      ::= 'internal'? DefinitionBody
 DefinitionBody  ::= TypeDef
                   | ExtendDef
                   | EventDef
+                  | RelationDef
                   | RuleDef
                   | DeriveDef
                   | KindDef
@@ -157,7 +159,17 @@ TypeRef         ::= QName
 EventDef        ::= 'event' DeclName Extension* '{' Field* '}'
 
 
-/* ---------- A.5 Rules and derivations ---------- */
+/* ---------- A.5 Relations ---------- */
+
+/* A relation type: typed and directed, from one type to another. Its
+   instances are created and ended by events. Fields, when given, are the
+   attributes of each instance:
+     relate plays: Performer -> Character
+     relate consumes: Reaction -> Species { n: Integer } */
+RelationDef     ::= 'relate' DeclName ':' QName '->' QName Extension* ( '{' Field* '}' )?
+
+
+/* ---------- A.6 Rules and derivations ---------- */
 
 /* A rule is detective: it is evaluated against the state and raises an
    issue when it does not hold. Packages add clauses (for example
@@ -177,7 +189,7 @@ DeriveDef       ::= 'derive' DeclName '(' Param ( ',' Param )* ')' '{' Expr '}'
 Param           ::= Name ( ':' QName )?
 
 
-/* ---------- A.6 Actors ---------- */
+/* ---------- A.7 Actors ---------- */
 
 Actor           ::= Mention                 /* a person: @ayse            */
                   | 'agent' '(' Name ')'    /* an agent                    */
@@ -185,7 +197,7 @@ Actor           ::= Mention                 /* a person: @ayse            */
                   | QName                   /* a board or other collective */
 
 
-/* ---------- A.7 Expressions ---------- */
+/* ---------- A.8 Expressions ---------- */
 
 
 /* Precedence, from loosest to tightest: or, and, not, comparison, + and -,
@@ -366,7 +378,7 @@ HexDigit        ::= [0-9a-fA-F]
    package may declare a kind named 'kind' or 'internal'. */
 Reserved        ::= 'module'  | 'import'
                   | 'type'    | 'extend'      | 'event'
-                  | 'rule'    | 'derive'
+                  | 'relate'  | 'rule'        | 'derive'
                   | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
@@ -633,10 +645,10 @@ RequestClause   ::= 'goal' Name
 
 
 
-/* ---------- D.6 Layer 2, morph.vocabulary: relate ---------- */
+/* ---------- D.6 Layer 2, morph.vocabulary: correspond ---------- */
 
 /* How a name in one module relates to a name in another. */
-RelateDef       ::= 'relate' QName 'to' QName
+CorrespondDef   ::= 'correspond' QName 'to' QName
                     'as' ( 'same' | 'narrower' | 'broader' | 'overlapping' | 'different' )
                     'because' String
 

@@ -9,10 +9,10 @@ Direction from Ismail: the language must be able to grow by itself, but its base
 - `docs/model.md`: bootstrap paragraph: the language follows the model's tiny seed; a kind adds a way of writing, never a concept.
 - `docs/roadmap.md`: decision recorded; new next step: write the standard packages as `kind` declarations and generate grammar part D from them.
 - `examples/**/*.morph`: import lines added for the packages each file uses.
+- Relation-type declarations (`relate plays: Performer -> Character { … }`), used in chemistry, ipod and theatre but never in the grammar, are now in the kernel next to `type` and `event`, one definition per model primitive. The `morph.vocabulary` kind that says how names of two modules correspond is renamed from `relate` to `correspond`.
 - The white paper does not describe the language, so it and the Claude Doc are unchanged.
 
 ## Open
 
-- Relation-type declarations (`relate plays: Performer -> Character { … }`) are used in chemistry, ipod and theatre, but no grammar rule has ever covered them. Relation is a model primitive, so the declaration probably belongs in the kernel, next to `type` and `event`; then `morph.vocabulary`'s `relate … to … as …` needs another word or the same kernel form. To decide.
 - Package versions and sources (language section 10).
 - `core`: no parser yet; the future parser is the kernel plus a pattern matcher for kinds.

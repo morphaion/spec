@@ -29,7 +29,7 @@ All nine proposals were accepted on 2026-12-07 and written into the model, the l
 
 | # | Resolved by | Where |
 |---|---|---|
-| 1 | Linear arithmetic (`+ - * /`, `2% of x`) and the aggregates `sum`, `count`, `min`, `max`, `avg` with `where` and `over last` | language 3, grammar A.7, model 4.5 and 8 |
+| 1 | Linear arithmetic (`+ - * /`, `2% of x`) and the aggregates `sum`, `count`, `min`, `max`, `avg` with `where` and `over last` | language 3, grammar A.8, model 4.5 and 8 |
 | 2 | `personal` fields, stored apart and erased by crypto-shredding; axiom 2 amended | model 3, 4.13 and 5, language 3 |
 | 3 | `visible to` on types and fields, `sealed until` on events; reads are recorded; axiom 8 amended | model 4.14 and 5, language 3 |
 | 4 | `metric … from port(…) query … unit … every …` | language 3, model 4.5 |

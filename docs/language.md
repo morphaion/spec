@@ -22,7 +22,7 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 5. **Names in any language.** Everything the modeller names (types, fields, states, steps, tags, roles, rules, processes) may be written in any language and script, so a model can use the vocabulary of the business it describes. See section 5.1.
 6. **One way to say a thing.** A canonical formatter (`morph fmt`) fixes layout, so diffs show only meaning.
 7. **Definitions are code, running work is data.** Types, rules, processes and boards are written in Morph. Individual orders, claims or votes are events; Morph only renders them for reading.
-8. **A small kernel, the rest on demand.** The kernel has six definitions. Every other construct is a *kind* that a package declares and a file imports. A todo list needs the kernel and one package; the life of a physical product takes a few more. The language grows by new packages, written in Morph, never by a larger kernel.
+8. **A small kernel, the rest on demand.** The kernel has seven definitions: one for each primitive of the model (`type`, `event`, `relate`), and `extend`, `rule`, `derive` and `kind`. Every other construct is a *kind* that a package declares and a file imports. A todo list needs the kernel and one package; the life of a physical product takes a few more. The language grows by new packages, written in Morph, never by a larger kernel.
 
 ### 2.1 Layers: a kernel and packages
 
@@ -30,9 +30,9 @@ The model keeps a tiny seed and loads everything else as data (model section 3).
 
 | Layer | Contents | What it is enough for |
 |---|---|---|
-| 0, kernel | `module`, `import`, `type`, `extend`, `event`, `rule` (`when`, `require`, `because`), `derive`, `kind`; fields, expressions, units, names and their origins | Types, events and rules |
+| 0, kernel | `module`, `import`, `type`, `extend`, `event`, `relate`, `rule` (`when`, `require`, `because`), `derive`, `kind`; fields, expressions, units, names and their origins | Types, events and rules |
 | 1, basics | `morph.lifecycle` (lifecycle, transition, guard, migrate), `morph.enum` | A todo list, an issue tracker |
-| 2, organization | `morph.tags`, `morph.rules` (requirement, invariant, exclude, precedence, waivers), `morph.governance` (board, request, expects, assumes), `morph.vocabulary` (relate), `morph.privacy` (personal, visible to, sealed) | Teams, policies, standards, consensus |
+| 2, organization | `morph.tags`, `morph.rules` (requirement, invariant, exclude, precedence, waivers), `morph.governance` (board, request, expects, assumes), `morph.vocabulary` (correspond), `morph.privacy` (personal, visible to, sealed) | Teams, policies, standards, consensus |
 | 3, operations | `morph.process` (process and flow), `morph.time` (calendar, schedule, clock), `morph.observe` (metric), `morph.inquiry` (differential) | Long-running processes, physical products, operations |
 
 A package uses only packages of its own layer or a lower one. The standard concepts (`Actor`, `Request`, `Component`, …) are not packages: they are types of the model, present in every model. Packages add ways of writing, not concepts. The code in sections 3 and 4 leaves out its import lines; the table says which package each construct comes from.
@@ -271,6 +271,17 @@ type Order : Request {
 ```
 
 A type may carry more than one lifecycle, each as a named field (`mood: lifecycle …`), when an entity has independent states.
+
+### Relations
+
+Relations are the third primitive, next to types and events. A relation type is typed and directed, and may carry fields:
+
+```
+relate plays:    Performer -> Character
+relate consumes: Reaction  -> Species { n: Integer }
+```
+
+Each relation between two entities is created and ended by events, so the model knows who played which part, from when to when.
 
 ### Rules
 
@@ -863,7 +874,7 @@ Expr        ::= AndExpr ( 'or' AndExpr )*
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
+- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `relate`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 
@@ -927,10 +938,11 @@ type Customer "Anyone who has opened a ticket, with or without a contract" : Act
 ```
 module reporting
 
+import morph.vocabulary
 import sales
 import support
 
-relate sales.Customer to support.Customer as narrower
+correspond sales.Customer to support.Customer as narrower
   because "Every sales customer can open tickets; most ticket openers have no contract"
 
 rule ChurnRisk on sales.Customer {
@@ -940,8 +952,8 @@ rule ChurnRisk on sales.Customer {
 
 - **A module per meaning.** A file names its module on its first line (after an optional `morph v…`), and a module may span several files. A file without a module line belongs to the module `main`; the short examples elsewhere in this document leave it out. Inside a module its own names need no qualifier; from outside they are written in full (`sales.Customer`) or imported under an alias (`import billing.Invoice as Bill`).
 - **The meaning is written down.** The string after a type name says what the word means *in this module*. Agents and people reading the model see the definition that applies, not a guess.
-- **Relations between meanings are explicit.** `relate` says how two names correspond: `same`, `narrower`, `broader`, `overlapping`, or `different` (the same word for unrelated things). A relation is knowledge, with a reason, so it can be reviewed and changed like any other.
-- **Ambiguity is an error.** A file that imports two modules with the same short name must qualify it. `morph check` also warns when two modules define the same name with no `relate` between them, because that is exactly where misunderstandings start.
+- **Relations between meanings are explicit.** `correspond` (from `morph.vocabulary`) says how two names correspond: `same`, `narrower`, `broader`, `overlapping`, or `different` (the same word for unrelated things). A relation is knowledge, with a reason, so it can be reviewed and changed like any other.
+- **Ambiguity is an error.** A file that imports two modules with the same short name must qualify it. `morph check` also warns when two modules define the same name with no `correspond` between them, because that is exactly where misunderstandings start.
 - **Modules have owners.** A module's owner approves changes to its definitions. Another module may `extend` a type it does not own; the part is visible as foreign and goes through the owner's approval.
 - **Internal names stay internal.** A definition marked `internal` is not visible outside its module, so a team can change it without affecting others.
 
@@ -992,7 +1004,7 @@ type Payer merged from [sales.BillingContact, billing.Account]
 - **`merged from [ … ]`** joins several definitions, or several modules, into one. Instances of the old types become instances of the new one; their history stays theirs.
 - **`split from … where …`** takes the part of a definition chosen by a condition on its instances. The rest stays where it was, or goes to another `split from`. `morph check` proves that the conditions together cover every instance exactly once.
 - **Instances merge and split by events.** Finding that two customer records are the same customer is a fact about the running world, so it is an event (`IdentitiesMerged`), not code; an agent may propose matches, and they stay proposed until approved.
-- **Organizations** merge the same way at a larger scale: the acquired company's model arrives as its own modules with its full history, `relate` records how the two vocabularies correspond, and conflicting rules surface as issues.
+- **Organizations** merge the same way at a larger scale: the acquired company's model arrives as its own modules with its full history, `correspond` records how the two vocabularies relate, and conflicting rules surface as issues.
 
 Every merge and split has a valid time, so `morph render --at 2025-03-01` shows the model as it stood on that day: its modules, names, rules and policies, and `--as-known-at` shows it as it was known at another moment.
 
@@ -1082,7 +1094,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `derive` | A Datalog program; its meaning is the least fixed point | Derivations always terminate and give one result |
 | `migrate` | A map from the states of version n to those of version n+1 | Every open instance has a defined place in the new version |
 | `module`, `import`, `internal` | A name space per module; a qualified name is the pair of module and name | Every reference resolves to exactly one definition; nothing internal is used from outside |
-| `relate … as …` | A typed correspondence between concepts of two modules | Every name shared by two modules is either related or reported |
+| `correspond … as …` | A typed correspondence between concepts of two modules | Every name shared by two modules is either related or reported |
 | `morph v…`, policies in `morphaion`, epochs | Each event is interpreted under the language version, policy versions and kernel epoch in force when it was recorded | Changing a rule of the model never changes how the past is judged |
 | `renamed from` | Identity is fixed; the name is a time-indexed attribute of the definition | A rename changes no instance, relation or event; references by old names resolve to the same identity |
 | `merged from`, `split from … where …` | Identity merge and split with a valid time; a split is a partition of instances by conditions | Merged instances keep their history; split conditions cover every instance exactly once |
@@ -1100,7 +1112,7 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Aggregate recursion:** does an aggregate depend, directly or through derivations, on its own result?
 - **Leaks:** can a role read a sealed or restricted payload, directly or through a derived fact, before it is allowed to?
 - **Retention coverage:** does every type with `personal` fields have an erasure requirement?
-- **Shared names:** do two modules define the same name without a `relate` between them? Does a file use a short name that two imports provide?
+- **Shared names:** do two modules define the same name without a `correspond` between them? Does a file use a short name that two imports provide?
 - **Renames:** does a change remove a definition and add a similar one where a `renamed from` was probably meant? Are deprecated old names still in use?
 - **Splits:** do the conditions of all `split from` definitions of one source cover each instance exactly once?
 - **End states:** is every `end` a terminal state of the subject's lifecycle, reachable from where it stands?
