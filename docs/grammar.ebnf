@@ -64,10 +64,14 @@ DefinitionBody  ::= TypeDef
                   | TagDef
                   | RuleDef
                   | RequirementDef
+                  | InvariantDef
+                  | PrecedenceDef
                   | ExcludeDef
                   | MetricDef
                   | CalendarDef
                   | ScheduleDef
+                  | ClockDef
+                  | DifferentialDef
                   | ProcessDef
                   | BoardDef
                   | RequestDef
@@ -115,7 +119,7 @@ Member          ::= Field
                   | Guard
                   | Migrate
                   | 'expects' ExprList            /* outcome template, per instance */
-                  | 'assumes' String ( ',' String )*
+                  | 'assumes' Assumption ( ',' Assumption )*
 
 /* A field may hold personal data, which is stored apart from events and
    can be erased, and may be readable only by some roles. Visibility of a
@@ -205,6 +209,11 @@ RuleDef         ::= 'rule' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
 
 RequirementDef  ::= 'requirement' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
 
+/* An invariant is preventive: it is checked when events are committed,
+   and a group that would break it is rejected. A rule or requirement is
+   detective: it is checked after the fact and raises an issue. */
+InvariantDef    ::= 'invariant' DeclName 'on' Scope '{' RuleClause* '}'
+
 Satisfies       ::= 'satisfies' QName ( ',' QName )*
 
 /* A decision that a requirement does not apply, with its reason. */
@@ -217,6 +226,14 @@ RuleClause      ::= 'when' Expr
                   | 'because' String
                   | 'source' Expr
                   | 'waivable' 'by' Actor ( ',' Actor )*
+                  | 'rank' Name
+                  | 'prevails' 'over' QName ( ',' QName )*
+
+/* How rules outrank each other when they conflict. Ranks are listed from
+   highest to lowest; 'then' adds specificity and recency, in the order
+   written. A rank name resolves to the precedence that declares it. */
+PrecedenceDef   ::= 'precedence' DeclName '{' 'ranks' Name ( '>' Name )*
+                    ( 'then' ( 'specific' | 'later' ) )* '}'
 
 /* A measurement taken through an observation port. */
 MetricDef       ::= 'metric' DeclName 'on' QName 'from' 'port' '(' Name ')'
@@ -237,6 +254,24 @@ ScheduleDef     ::= 'schedule' DeclName 'for' Actor
                     'rotates' '[' Actor ( ',' Actor )* ']'
                     'every' Duration 'starting' String ( 'in' QName )?
 
+/* Time that runs only while something is going on. Durations are
+   counted on it with 'on', as on a calendar with 'in'. */
+ClockDef        ::= 'clock' DeclName 'for' QName '{' ClockClause* '}'
+
+ClockClause     ::= 'initially' ( 'running' | 'stopped' )
+                  | 'runs' 'on' QName ( ',' QName )*
+                  | 'stops' 'on' QName ( ',' QName )*
+                  | 'resets' 'on' QName ( ',' QName )*
+                  | 'in' QName
+
+/* Competing assumptions on one request type. Findings, added candidates
+   and the choice are events at run time. */
+DifferentialDef ::= 'differential' DeclName 'for' QName '{' DifferentialClause* '}'
+
+DifferentialClause ::= 'candidates' String ( ',' String )*
+                  | 'exclusive'
+                  | 'chosen' 'by' Actor ( ',' Actor )*
+
 /* A Datalog-style derived relation. A parameter without a type is a
    constant, as in: derive tagged(c: Component, high_risk) { ... } */
 DeriveDef       ::= 'derive' DeclName '(' Param ( ',' Param )* ')' '{' Expr '}'
@@ -246,7 +281,10 @@ Param           ::= Name ( ':' QName )?
 
 /* ---------- A.7 Processes ---------- */
 
-ProcessDef      ::= 'process' DeclName Version '{' ProcessItem* '}'
+/* A process runs for one type with a lifecycle, usually a request type:
+   its subject. Without 'for', a process has no subject; its 'end' names
+   are results of the instance only. */
+ProcessDef      ::= 'process' DeclName Version ( 'for' QName )? '{' ProcessItem* '}'
 
 ProcessItem     ::= Flow
                   | Migrate
@@ -271,6 +309,7 @@ StepClause      ::= 'by' Actor ( ',' Actor )*
                   | 'only' 'if' Expr
                   | 'requires' ExprList
                   | 'with' 'selected'
+                  | 'moves' Name '->' Name       /* the subject's transition on completion */
                   | Satisfies                   /* rules this step implements */
                   | 'records' QName ( ',' QName )* /* evidence events it records */
 
@@ -293,8 +332,11 @@ JoinKind        ::= 'all'
 Branch          ::= Flow
                   | '{' Flow* '}'
 
-/* Ends the process instance with a named result and withdraws every
-   branch still running. */
+/* Ends the process instance and withdraws every branch still running.
+   With a subject, the name is a terminal state of the subject's
+   lifecycle: the subject enters it as the process ends, or is already in
+   it. Steps say which transition they perform with 'moves a -> b', so
+   morph check knows where each 'end' stands. */
 End             ::= 'end' Name
 
 Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Branch )? '}'
@@ -307,7 +349,7 @@ WaitHead        ::= 'wait' QName 'match' Path
 
 First           ::= 'first' '{' FirstBranch+ '}'
 
-FirstBranch     ::= ( WaitHead | 'after' Duration ) '->' Branch
+FirstBranch     ::= ( WaitHead | 'after' Duration ( 'on' QName )? ) '->' Branch
 
 SubProcess      ::= 'call' 'process' QName ( 'with' Path )? 'async'?
 
@@ -357,6 +399,10 @@ BoardClause     ::= 'members' '[' Actor ( ',' Actor )* ']'
 
 RequestDef      ::= 'request' RequestId String '{' RequestClause* '}'
 
+/* How an assumption is tested decides what a missed outcome means for it:
+   without a comparison a miss leaves it inconclusive. */
+Assumption      ::= String ( 'tested' 'against' ( 'baseline' | 'control' '(' Path ')' ) )?
+
 /* 'must': completion requirements, checked before the request is done.
    'expects': outcome requirements, measured after it is done; they never
    block completion. 'assumes': what the request rests on, confirmed or
@@ -365,7 +411,7 @@ RequestClause   ::= 'goal' Name
                   | 'affects' Path ( ',' Path )*
                   | 'must' ExprList
                   | 'expects' ExprList
-                  | 'assumes' String ( ',' String )*
+                  | 'assumes' Assumption ( ',' Assumption )*
                   | 'owner' Actor
                   | 'reviewer' Actor ( ',' Actor )*
 
@@ -378,8 +424,9 @@ Actor           ::= Mention                 /* a person: @ayse            */
 /* ---------- A.10 Expressions ---------- */
 
 /* Precedence, from loosest to tightest: or, and, not, comparison, + and -,
-   * and /, unary minus. Arithmetic is linear: in a product or a quotient
-   one side must be a constant, which morph check enforces. There are no
+   * and /, unary minus. Arithmetic is linear: in a product one side must
+   be a constant, and a divisor is always a constant, which morph check
+   enforces. There are no
    user-defined functions, and an aggregate may not depend on itself, so
    every expression terminates. */
 
@@ -406,7 +453,7 @@ CompareOp       ::= '=' | '!=' | '<' | '<=' | '>' | '>='
 /* Metric temporal operators:
      owner != none within 48h of submitted
      error_rate < 1% for 7d */
-Temporal        ::= 'within' Duration ( 'in' QName )? 'of' Path
+Temporal        ::= 'within' Duration ( ( 'in' | 'on' ) QName )? 'of' Path
                   | 'for' Duration
 
 Primary         ::= Literal
@@ -432,6 +479,8 @@ PercentOf       ::= Percent 'of' Primary
 /* LL(2): a path followed by '(' is a call. */
 Call            ::= Path '(' ( Arg ( ',' Arg )* )? ')'
 
+/* LL(2): 'distinct' followed by 'from' is an exclusion; otherwise
+   'distinct' is an ordinary name. */
 Arg             ::= Expr
                   | 'distinct' 'from' Path
 
@@ -551,6 +600,7 @@ Reserved        ::= 'module'  | 'import'      | 'relate'
                   | 'enum'    | 'namespace'   | 'tag'     | 'rule'
                   | 'requirement' | 'process' | 'board'   | 'request'
                   | 'derive'  | 'exclude'     | 'metric'  | 'calendar'
+                  | 'invariant' | 'precedence' | 'clock' | 'differential'
                   | 'schedule'
                   | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
                   | 'and'     | 'or'          | 'not'

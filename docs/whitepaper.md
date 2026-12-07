@@ -80,7 +80,7 @@ Many ideas that look like separate concepts reduce to these. Evidence is an even
 
 ### 3.3 One loop
 
-Every process in Morphaion runs the same loop. A gap is noticed (an issue). Someone forms an intent to close it (a request). Actors, human or agent, produce events. The state changes. Requirements are evaluated: either the request completes, or a new issue appears. After completion, the intended outcome is measured: did the change have the effect it was made for? The answer confirms or refutes the assumptions the request rested on. What was learned is written back as knowledge, first as *proposed*, then *approved* by someone with the authority to do so.
+Every process in Morphaion runs the same loop. A gap is noticed (an issue). Someone forms an intent to close it (a request). Actors, human or agent, produce events. The state changes. Requirements are evaluated: either the request completes, or a new issue appears. After completion, the intended outcome is measured: did the change have the effect it was made for? The answer bears on the assumptions the request rested on: it supports them, contradicts them, or, when outside factors may have moved the measure, leaves them inconclusive. What was learned is written back as knowledge, first as *proposed*, then *approved* by someone with the authority to do so.
 
 This separates output from outcome. Completion requirements ask whether the work was done right; outcome requirements ask whether it was the right work. A request can pass every test and still miss its goal, and the model makes that visible instead of closing the loop at *Done*.
 
@@ -94,10 +94,10 @@ flowchart LR
     C -- yes --> D["Request completes"]
     D --> O{"Outcome<br/>achieved?"}
     O -- "no: a missed outcome" --> I
-    O -- yes --> K["Knowledge<br/><small>assumption confirmed</small>"]
+    O -- yes --> K["Knowledge<br/><small>assumption supported</small>"]
 ```
 
-A failed check loops back as a new issue. A missed outcome does too, and refutes the assumption behind the request; an achieved one confirms it and leaves knowledge for the next request.
+A failed check loops back as a new issue. A missed outcome does too, and puts the assumption behind the request in question; an achieved one supports it and leaves knowledge for the next request.
 
 ## 4. Worked examples
 
@@ -112,7 +112,7 @@ A team adds bulk payments to a payment service.
 - **Knowledge:** the rule "a payment over the daily limit needs a second approval" applies to the payment service. The request inherits a requirement that enforces it.
 - **Requirements:** the test suite passes, the API contract is unchanged for existing clients, and the limit rule holds. Each is checked by its own verifier.
 - **Actors:** an agent writes the change and records test evidence. A human reviewer approves. The request can only reach *Done* when every requirement has evidence.
-- **Outcome:** the request expects manual payment work to fall below 20 hours a week within 90 days, and rests on the assumption that most of that work is single payments entered one by one. Ninety days after release the measure is checked. If it is missed, an issue opens and the assumption is refuted, even though every test passed.
+- **Outcome:** the request expects manual payment work to fall below 20 hours a week within 90 days, and rests on the assumption that most of that work is single payments entered one by one. Ninety days after release the measure is checked. If it is missed, an issue opens even though every test passed. Because the request said the assumption would be tested against the previous quarter, and no outside factor was recorded, the assumption is contradicted; had an outage or a change in payment volume been recorded in the window, it would be inconclusive instead.
 - **Learning:** the agent notices that refunds follow a different limit. It records this as *proposed* knowledge; a domain expert approves it, and the next change touching refunds sees it.
 
 ### 4.2 An insurance claim process
@@ -235,10 +235,10 @@ The specification and the core live in the open at github.com/morphaion. Counter
 G(v, r) = \mathrm{fold}\big(\mathrm{apply},\ G_0,\ \{\, e \mid v(e) \le v \ \wedge\ r(e) \le r \,\}\big)
 ```
 
-**Requirements.** A requirement is a predicate c on the state. A request R is complete at time t when every requirement bound to it holds and has evidence:
+**Requirements.** A requirement is a predicate c on the state, evaluated to *satisfied*, *violated* or *unknown* (not enough information). A request R is complete at time t when every completion requirement bound to it is satisfied with evidence, or validly waived:
 
 ```math
-\mathrm{Complete}(R, t) \iff \forall c \in \mathrm{Req}(R):\ c(G(t)) = \top \ \wedge\ \exists\, \mathrm{evidence}(c, t)
+\mathrm{Complete}(R, t) \iff \forall c \in \mathrm{Req}_{\mathrm{completion}}(R):\ \big(c(G(t)) = \top \wedge \exists\, \mathrm{evidence}(c, t)\big) \ \vee\ \mathrm{waived}(c, R, t)
 ```
 
 Requirements over a duration ("below 1% for seven days") are expressed in linear temporal logic.
@@ -249,9 +249,9 @@ Requirements over a duration ("below 1% for seven days") are expressed in linear
 \mathrm{Achieved}(o, R) \iff \exists\, t \in [\,t_R,\ t_R + w\,]:\ o(G(t)) = \top
 ```
 
-If Achieved(o, R) is false when the window closes, a missed-outcome issue is derived and every k in K(R) is refuted.
+If Achieved(o, R) is false when the window closes, a missed-outcome issue is derived. An assumption k in K(R) becomes *contradicted* only if the request named how k is tested and no confounder was recorded in the window; otherwise it becomes *inconclusive*. If every outcome is achieved, k is *supported*, which is consistency with the evidence, not proof.
 
-**Axioms.** Axioms 1–5, 15 and 16 form the kernel: what change itself needs in order to be recorded. They change only by opening a new epoch of the model, with a translation of earlier history. The others are policies, written as rules in the model, that an organization may change through a request.
+**Axioms.** Axioms 1–5, 15, 16 and 17 form the kernel: what change itself needs in order to be recorded. They change only by opening a new epoch of the model, with a translation of earlier history. The others are policies, written as rules in the model, that an organization may change through a request.
 
 1. Every event has exactly one actor and both timestamps.
 2. State changes only through events; events are never deleted or modified. Personal data they reference may be erased, leaving a marker.
@@ -266,21 +266,24 @@ If Achieved(o, R) is false when the window closes, a missed-outcome issue is der
 11. A violated standing requirement is an issue.
 12. Knowledge produced by an agent stays proposed until an authorized actor approves it.
 13. An assignment beyond an actor's capacity is an issue.
-14. An outcome requirement never blocks completion; a missed outcome is an issue and refutes the assumptions the request rested on.
+14. An outcome requirement never blocks completion; a missed outcome is an issue, and it contradicts an assumption only when the request said how the assumption is tested and no confounder was recorded.
 15. A definition's identity never depends on its name; a rename is an event, and references under an old name resolve to the same definition.
 16. Identities may be merged or split by an event with a valid time; earlier events keep their original identities, so the state at any moment reflects the identities valid then.
+17. Events are totally ordered by valid time, causal rank, recorded time and ID; two events that set the same value at the same valid time without one causing the other are a conflict, reported as an issue.
+18. An invariant is checked when events are committed; an event group that would break it is rejected.
 
 ## Appendix B. Derivation rules
 
-Everything that is not an event is derived. The rules below, in Datalog notation, show the main derivations. Because the rules only add facts, their repeated application reaches a single fixed point (Knaster–Tarski), and a Datalog engine can maintain it incrementally as new events arrive.
+Everything that is not an event is derived. The rules below, in Datalog notation, show the main derivations. The rules are stratified: a rule may negate or aggregate a relation only once that relation is fully computed in a lower stratum. Each stratum then reaches its least fixed point, the program as a whole has one result (its perfect model), and an engine can maintain it incrementally, retracting derived facts when new events make them false. The full semantics, including event order, retroactive corrections and concurrency, is in the specification's `semantics.md`.
 
 ```prolog
 % Status of a request at time T: its latest transition
 status(R, S, T)  :- transition(E, R, S, T1), T1 =< T, not later_transition(R, T1, T).
 
 % A request is blocked while a bound requirement is unsatisfied
-blocked(R)       :- required_by(Q, R), not satisfied(Q).
-can_complete(R)  :- request(R), not blocked(R).
+blocked(R, Q)    :- required_by(Q, R), completion_requirement(Q),
+                    not satisfied_with_evidence(Q, R), not valid_waiver(Q, R).
+can_complete(R)  :- request(R), not blocked(R, _).
 
 % Derived issue: a standing rule is violated
 issue(Q, C)      :- standing(Q), applies_to(Q, C), not holds(Q, C).

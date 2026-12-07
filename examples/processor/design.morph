@@ -1,0 +1,98 @@
+# Case 9: a processor design, part 1 of 2. The design and its limits.
+#
+# "Pebble" is an invented 32-bit in-order core with a five-stage
+# pipeline, an optional floating-point unit and a configurable cache,
+# written for this test. Morphaion does not simulate the circuit: it
+# manages the design, its requirements, its variants and its change.
+# Cycle-level behaviour stays with simulators and formal tools, which
+# report evidence through adapters. GAP-P1 … P3: see README.md.
+
+module pebble
+
+type Block : Component {
+  area_mm2:  Decimal
+  power_mw:  Decimal
+  owner:     Team
+  lifecycle  spec -> rtl -> verified -> signed_off
+}
+
+type Core : Block { }
+type Stage : Block { order: Integer }            # pipeline stages
+type Cache : Block { size_kb: Integer  ways: Integer }
+
+# The core is a tree of blocks: part_of relations, created by events.
+#   core
+#   ├─ fetch, decode, execute, memory, writeback   (Stage)
+#   ├─ regfile
+#   ├─ fpu                                          (optional, GAP-P2)
+#   ├─ icache, dcache                               (Cache)
+#   └─ debug
+
+# Area and power roll up the tree. The closure of part_of is computed in
+# a lower stratum, then summed: an aggregate over a recursive relation,
+# which stratification allows (semantics 2.3). Fits.
+derive within(b: Block, top: Block) {
+  part_of(b, top) or (part_of(b, m) and within(m, top))
+}
+derive total_area(top: Block) {
+  sum(b.area_mm2 for b in Block where within(b, top))
+}
+
+invariant AreaBudget on Core {
+  require total_area(self) <= 0.40
+  because "The core fits its 0.40 mm2 slot on the die"
+}
+
+rule PowerBudget on Core {
+  require sum(b.power_mw for b in Block where within(b, self)) <= 25
+  because "25 mW at nominal voltage and 500 MHz"
+}
+
+# Timing: the slowest path must fit in one clock period, in every
+# process, voltage and temperature corner.
+metric worst_slack_ps on Core from port(StaticTiming)
+  query "report_worst_slack" unit ps every 1d
+
+requirement TimingClosure on Core {
+  require worst_slack_ps >= 0 ps
+  because "No negative slack at 500 MHz"
+}
+# GAP-P3: the rule must hold *for each corner* (slow-hot, fast-cold,
+# typical, ...). A requirement has no way to range over a named set of
+# conditions; today each corner needs its own metric and requirement.
+# Wanted:
+#
+#   corners PVT { slow_hot, typical, fast_cold }
+#   requirement TimingClosure on Core for each corner in PVT {
+#     require worst_slack_ps(corner) >= 0 ps
+#   }
+
+# The instruction set is a requirement library, like a standard
+# (examples/iso27001). Each instruction is a requirement; the
+# verification adapters (simulation against a reference model, formal
+# equivalence) record evidence per instruction.
+requirement ISA_ADD on Core {
+  because "ADD writes rs1 + rs2 to rd, wrapping on overflow"
+  source  doc("pebble-isa-v1", "2.1")
+}
+requirement ISA_LW on Core {
+  because "LW loads a 32-bit word from rs1 + imm, aligned"
+  source  doc("pebble-isa-v1", "2.4")
+}
+requirement NoDataHazard on Core {
+  because "A result is forwarded or the pipeline stalls; no stale register is read"
+  source  doc("pebble-microarch-v1", "3.2")
+}
+# GAP-P1 (boundary): whether the RTL really forwards is a property of
+# the circuit over cycles. The model does not decide it and should not;
+# a formal tool proves it and records the proof as evidence. Recorded to
+# confirm the boundary in review, not to close it.
+
+metric functional_coverage on Core from port(Simulation)
+  query "coverage --functional" unit % every 1d
+
+requirement CoverageForSignOff on Core {
+  require functional_coverage >= 98%
+  waivable by role(VerificationLead)
+  because "98% functional coverage before sign-off; holes are waived one by one"
+}

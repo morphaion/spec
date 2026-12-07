@@ -1,0 +1,65 @@
+# Case 5, part 3. How a bill becomes a law.
+
+module valdoria
+
+type Bill : Request {
+  text:      MorphFile               # the law itself, as Morph definitions
+  sponsors:  Member
+  lifecycle  submitted -> in_committee -> on_floor -> adopted -> promulgated
+  transition on_floor -> rejected { by Parliament }
+  transition adopted  -> vetoed   { by role(President) }
+  transition vetoed   -> adopted  { by Parliament }       # override
+}
+
+rule BillSponsors on Bill {
+  require count(sponsors) >= 20
+  because "A bill needs twenty sponsoring members"
+}
+
+rule SimpleMajority on Bill {
+  require votes(Parliament, yes) > votes(Parliament, no)
+      and votes(Parliament, present) >= 151
+  because "A sitting with a quorum adopts a bill by a majority of votes cast"
+}
+
+rule VetoOverride on Bill {
+  when    status.entered_from = vetoed
+  require votes(Parliament, yes) >= 151
+  because "A veto is overridden by an absolute majority of seats"
+}
+
+requirement PromulgateWithin15d on Bill {
+  require promulgated within 15d of adopted
+  waivable by none
+}
+
+process Legislation v1 for Bill {
+  step submit     by role(Member)
+  step committee  by role(CommitteeChair)  moves submitted -> in_committee
+  step report     by role(CommitteeChair)  moves in_committee -> on_floor
+                  attaches plan(text)                                # see below
+  step vote       by Parliament            requires SimpleMajority
+                                           moves on_floor -> adopted
+  first {
+    wait Promulgated match bill.id -> end promulgated
+    wait Vetoed      match bill.id -> {
+      step revote by Parliament requires VetoOverride moves vetoed -> adopted
+      step promulgate by role(President) moves adopted -> promulgated
+      end promulgated
+    }
+  }
+}
+
+# The committee report carries the output of `morph plan` for the bill's
+# text: a bill is a Morph file, so its effect on the legal order is the
+# same diff as for any type-change request:
+#
+#   + 1 statute            DataRetentionReform_2027
+#   ~ 2 statutes changed   ArchivesAct_s4, DataProtectionAct_s9
+#   ! 1 conflict removed   ArchivesAct_s4 × DataProtectionAct_s9
+#   ! 1 conflict added     DataRetentionReform_s2 × Article15_PrivateLife (judgement)
+#   ~ 41 open requests     now blocked by a changed rule
+#
+# Adoption then applies the file. Fits: board vote + type-change request
+# (axiom 6) + plan. Not fitted: the plan must also run the consistency
+# check of GAP-C2, not only list changed definitions.

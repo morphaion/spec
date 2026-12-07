@@ -25,10 +25,12 @@ This repository holds the conceptual specification and the white paper. The refe
 | [White paper](docs/whitepaper.md) | Everyone, start here | The problem, the model, worked examples, architecture, prior art, formal appendix |
 | [Model specification](docs/model.md) | Implementers, researchers | Every concept, relation type, axiom, pattern and derivation rule |
 | [The Morph language](docs/language.md) | Implementers, modellers | Writing Morphaion definitions as code: syntax, grammar, toolchain |
+| [Semantics](docs/semantics.md) | Implementers, researchers | Event order and replay, evaluation, concurrency, process results, outcomes, and which guarantee comes from where |
 | [Grammar](docs/grammar.ebnf) | Implementers | The full Morph grammar in W3C EBNF |
 | [Sufficiency test](docs/sufficiency-test.md) | Everyone | Four real processes written in Morph, and the nine gaps they exposed |
 | [ISO/IEC 27001 example](examples/iso27001/) | Modellers, auditors | Checking processes against a standard and finding the gaps |
 | [Roadmap](docs/roadmap.md) | Contributors | Decisions, open questions and next steps |
+| [Reviews](docs/reviews/) | Contributors | Outside reviews and how each finding was resolved |
 
 ## Status
 

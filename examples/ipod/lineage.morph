@@ -1,0 +1,96 @@
+# Case 13: the design history of a real product, part 1 of 1.
+#
+# The iPod, 2001-2022, modelled as a product whose design changes over
+# time. Facts are taken from the English Wikipedia articles "iPod" and
+# "iPod Classic" (read 2026-12-07); facts read only from a summary of
+# those pages, not their text, are marked (s). Nothing about Apple's
+# internal reasons is claimed: the model records what changed and when,
+# and leaves "why" as knowledge that has no source yet.
+
+module ipod
+
+type Product : Component {
+  lifecycle announced -> on_sale -> discontinued
+}
+
+enum Input   { scroll_wheel, touch_wheel, click_wheel, touchscreen, cable_remote }
+enum Screen  { mono, color, none }
+enum Port    { firewire, dock_30pin }
+
+# One type, revised over time. Each generation is a revision of the type
+# (TypeRevised events with their valid time), not a new type: the model
+# counts the versions (language 3, "a new version, without writing one").
+type IPod : Product {
+  input:      Input
+  screen:     Screen
+  storage_gb: Integer
+  port:       Port
+  plays_video: Boolean
+}
+
+# The classic line as a sequence of revisions. Each line is one
+# TypeRevised (or ProductReleased) event; valid time = announcement.
+#
+#   2001-10  1G  scroll_wheel (mechanical)  mono   5 GB    firewire
+#   2002-07  2G  touch_wheel                mono   10/20   firewire
+#   2003-04  3G  touch_wheel, buttons in a row     mono   10-40   dock_30pin
+#   2004-07  4G  click_wheel  (from the mini)      mono   20/40
+#   2004-10  4G iPod Photo    click_wheel   color  40/60
+#   2005-06       Photo merged into the main line            -> see below
+#   2005-10  5G  smaller click_wheel        color  30/60   plays_video
+#   2007-09  6G  renamed "iPod classic"; aluminium front, silver not white
+#   2014-09       classic discontinued
+
+# Field changes are migrations. When `screen` gains `color`, every
+# existing instance keeps the value it had: a migrate block, axiom 6.
+#
+# The iPod Photo was a separate model, then became part of the main line
+# (June 2005). That is an identity merge (axiom 16): from the valid time
+# on, one product; before it, two, each with its own history.
+event IdentitiesMerged { into: Product  from: Product }
+
+# The 2007 rename from "iPod" to "iPod classic" is a Rename (axiom 15):
+# the identity stays, every earlier reference still resolves.
+
+# The family: new lines branch off, and one replaces another.
+type Line : Component { }
+relate supersedes: Line -> Line
+relate reuses:     Product -> Knowledge        # a design feature
+
+#   2004-02  mini     (s)  small, five colours; introduced the click wheel
+#   2005-01  shuffle  (s)  no screen
+#   2005-09  nano     (s)  supersedes mini
+#   2007-09  touch         touchscreen
+#   2008-09  nano 4G  (s)  back to a tall form, all-aluminium
+#   2009-03  shuffle 3G (s) no controls on the player: input = cable_remote
+#   2017-07  nano and shuffle removed from stores
+#   2022-05  touch discontinued: the last iPod; the line ends
+
+# A design feature is knowledge with a history of its own, and products
+# reuse it. The click wheel appears on the mini first and on the classic
+# five months later: two `reuses` relations with valid times.
+type Feature : Concept { }
+
+# Questions with exact answers:
+#   - What did the iPod line look like in March 2005? (fold at that
+#     valid time: classic 4G, Photo, mini 1G, shuffle 1G)
+#   - Which products used the click wheel, and from when to when?
+#   - How long did each input mechanism last on the classic line?
+#   - What did we believe about the 6G connector when this file was
+#     written? (two sources disagreed: a belief, semantics 5.2, see README)
+
+rule ScreenUnlessShuffle on IPod {
+  when    line != shuffle
+  require screen != none
+  because "Every iPod but the shuffle has a screen (true of every model in this file)"
+}
+
+# GAP-I1: the shape. "Thinner", "rounded edges", "tall form factor" are
+# what the sources stress most, and they are geometry and judgement. As
+# with sports (S2) and the processor (P1), the proposal is to keep shape
+# out and take it as evidence (CAD files, photos) from an adapter.
+#
+# GAP-P2 again: variants. Within one generation there are several
+# storage sizes and, for the 4G, a colour and a mono version. Today each
+# variant is a separate product; the processor case asked for the same
+# construct.

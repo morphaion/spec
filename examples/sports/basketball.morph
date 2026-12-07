@@ -1,0 +1,109 @@
+# Case 7, part 2. Basketball.
+#
+# Simplified and paraphrased; not an official rulebook.
+
+module basketball
+
+type Team : Actor { }
+type Player : Actor {
+  team:   Team
+  status: lifecycle bench -> on_court -> fouled_out
+}
+
+type Game : Request {
+  home: Team
+  away: Team
+  lifecycle scheduled -> q1 -> q2 -> q3 -> q4 -> finished
+  transition q4 -> overtime   { by role(Referee) }
+  transition overtime -> overtime { by role(Referee) }
+  transition overtime -> finished { by role(Referee) }
+}
+
+event FieldGoal  { game: Game  by: Player  points: enum { 2, 3 } }
+event FreeThrow  { game: Game  by: Player  made: Boolean }
+event Foul       { game: Game  by: Player  on: Player  shooting: Boolean }
+event Possession { game: Game  team: Team }
+event ShotAttempt { game: Game  by: Player  hit_rim: Boolean }
+event BallLive    { game: Game }
+event Whistle     { game: Game }
+event Timeout     { game: Game  team: Team }
+event QuarterStarted { game: Game }
+
+# Playing time: both clocks run only while the ball is live (GAP-S1,
+# resolved; semantics 1.5).
+
+clock GameClock for Game {
+  initially stopped
+  runs   on BallLive
+  stops  on Whistle, Timeout
+  resets on QuarterStarted
+}
+
+clock ShotClock for Possession {
+  initially running
+  runs   on BallLive
+  stops  on Whistle, Timeout
+  resets on Possession
+}
+
+derive score(g: Game, t: Team) {
+  sum(f.points for f in g.field_goals where f.by.team = t)
+  + count(f for f in g.free_throws where f.by.team = t and f.made)
+}
+
+invariant FiveOnCourt on Team {
+  require count(p for p in players where p.status = on_court) <= 5
+  because "Five players per team on the court"
+}
+
+# Five personal fouls and the player leaves the game: a reaction.
+extend Player {
+  transition on_court -> fouled_out on Foul
+    where count(f for f in Foul where f.by = self and f.game = current_game) = 5
+}
+
+# Team fouls per quarter: from the fifth, every foul gives free throws.
+derive bonus(g: Game, t: Team) {
+  count(f for f in g.fouls where f.by.team != t and f.valid_at in current_quarter(g)) >= 5
+}
+
+rule FreeThrowsInBonus on Foul {
+  when    bonus(game, on.team) or shooting
+  require count(ft for ft in FreeThrow where ft.caused_by = self) >= 2
+  because "A shooting foul or a foul in the bonus gives two free throws (simplified)"
+}
+
+# The shot clock: a team must attempt a shot that hits the rim within 24
+# seconds of gaining possession, or lose the ball.
+
+requirement ShotInTime on Possession {
+  require exists(s for s in ShotAttempt where s.by.team = team and s.hit_rim)
+          within 24s on ShotClock of valid_at
+  because "24-second shot clock"
+}
+
+# Not covered: the shot clock resets to 14 seconds after an offensive
+# rebound. A reset always goes to zero; a second requirement for that
+# case, or a reset value, would be needed.
+
+# GAP-S3: a basket that counts at the buzzer depends on sub-second order
+# between the release of the ball and the end of the clock. Events at the
+# same valid time are ordered by cause, then by recording (semantics 1.1);
+# here the order must come from the timing system, at a precision the
+# model does not specify.
+
+process PlayGame v1 for Game {
+  step tip_off by role(Referee) moves scheduled -> q1
+  first {
+    after 10m on GameClock -> step end_q1 by role(Timekeeper) moves q1 -> q2
+    after 1h               -> step abandon by role(Referee)
+  }
+  step end_q2 by role(Timekeeper) moves q2 -> q3
+  step end_q3 by role(Timekeeper) moves q3 -> q4
+  step end_q4 by role(Timekeeper)
+  choose {
+    when score(game, home) = score(game, away)
+         -> step overtime by role(Referee) moves q4 -> overtime
+    otherwise -> end finished
+  }
+}

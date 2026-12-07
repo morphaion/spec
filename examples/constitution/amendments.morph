@@ -1,0 +1,50 @@
+# Case 5, part 5. Changing the constitution, and what cannot be changed.
+
+module valdoria
+
+type Amendment : Bill {
+  articles: Norm
+}
+
+rule AmendmentMajority on Amendment {
+  require votes(Parliament, yes) >= 200              # two thirds of 300
+       or (votes(Parliament, yes) >= 180              # three fifths
+           and referendum.result = approved)
+  because "Two thirds adopt an amendment; three fifths send it to a referendum"
+}
+
+# Worked check: 190 yes votes. 190 < 200, 190 >= 180, so the amendment
+# passes only with a referendum. A missing referendum leaves the
+# requirement `unknown`, not violated, until the vote is recorded
+# (semantics 2). Fits.
+
+process Amending v1 for Amendment {
+  step submit   by role(Member)       requires count(sponsors) >= 100
+  step vote     by Parliament         moves on_floor -> adopted
+  choose {
+    when votes(Parliament, yes) >= 200 -> step promulgate by role(President)
+    otherwise -> {
+      step referendum by agent(ElectionBoard)
+      step promulgate by role(President) requires referendum.result = approved
+    }
+  }
+  end promulgated
+}
+
+# The amendment rule applies to itself: Amending v2 is adopted under the
+# rules of v1, and every vote is judged by the version in force when it
+# was cast (model 5.1). Fits, with no special case.
+
+# Articles 1-3 (republic, rule of law, this list itself) are entrenched:
+# no amendment may change them.
+#
+# GAP-C6: entrenchment inside a module. Wanted:
+#
+#   entrenched Article1_Republic, Article2_RuleOfLaw, Article3_Entrenched
+#
+# meaning: no type-change request on the module may touch them, and a
+# legal order that does is a new one. That is exactly a kernel and an
+# epoch (model 5.1), but epochs belong to the whole model, not to one
+# module. A revolution, a new constitution or a secession would be a new
+# module epoch with a translation of earlier law ("laws not contrary to
+# this constitution remain in force"), recorded as an event.

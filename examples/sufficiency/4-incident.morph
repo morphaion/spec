@@ -16,9 +16,13 @@ import delivery
 type Incident : Issue {
   service:   delivery.Service
   severity:  enum { sev1, sev2, sev3 }
-  caused_by: delivery.Release
+  caused_by: set of delivery.Release   # none, one or several
   details:   Text  visible to role(OnCall), role(SecurityLead)
   lifecycle opened -> acknowledged -> mitigated -> resolved -> reviewed
+  transition opened       -> acknowledged on Acknowledged
+  transition acknowledged -> mitigated    on Mitigated
+  transition resolved     -> closed     { by role(OnCall) }   # minor incidents need no review
+  transition acknowledged -> unresolved { by role(CTO) }      # given up after a major incident
 }
 
 type ActionItem : Request {
@@ -60,25 +64,39 @@ rule LearningsReviewed on Incident {
   because "Every sev1 postmortem is reviewed and its learnings approved"
 }
 
-process IncidentResponse v1 {
+process IncidentResponse v1 for Incident {
   step page by agent(Pager)
 
   first {
     wait Acknowledged match incident.id -> step mitigate by role(OnCall)
     after 5m -> {
       step escalate by agent(Pager)
-      wait Acknowledged match incident.id within 10m else step page_management by agent(Pager)
-      step mitigate_escalated by role(OnCall)
+      wait Acknowledged match incident.id within 10m else {
+        step page_management by agent(Pager)
+        step take_command by role(IncidentCommander) moves opened -> acknowledged
+      }
+      step mitigate_escalated by role(OnCall), role(IncidentCommander)
     }
   }
 
   invoke port(StatusPage) timeout 10s
 
-  wait Mitigated match incident.id within 4h else step escalate_to_management by agent(Pager)
+  # What happens after a timeout is written out: escalation, then a major
+  # incident, never a silent wait.
+  first {
+    wait Mitigated match incident.id -> step confirm_mitigation by role(OnCall)
+    after 4h -> {
+      step escalate_to_management by agent(Pager)
+      wait Mitigated match incident.id within 24h else call process MajorIncident with incident
+    }
+  }
+
+  step resolve by role(OnCall) moves mitigated -> resolved
 
   choose {
     when incident.severity = sev1 -> step postmortem by role(IncidentLead)
                                        records PostmortemPublished
+                                       moves resolved -> reviewed
     otherwise                     -> { step close by role(OnCall)  end closed }
   }
 
@@ -89,7 +107,15 @@ process IncidentResponse v1 {
   end reviewed
 }
 
-process ActionItemFlow v1 {
+process MajorIncident v1 for Incident {
+  step war_room by role(IncidentCommander)
+  wait Mitigated match incident.id within 72h else {
+    step executive_review by role(CTO)
+    end unresolved
+  }
+}
+
+process ActionItemFlow v1 for ActionItem {
   step plan   by role(IncidentLead)
   step track  by role(EngineeringManager)
 }
@@ -99,7 +125,7 @@ derive mttr(s: delivery.Service, d: Duration) {
   d = avg(i.resolved_at - i.opened_at for i in s.incidents over last 90d)
 }
 
-# Incidents count against the release that caused them.
+# Incidents count against the releases that caused them, if any.
 derive release_incidents(r: delivery.Release, i: Incident) {
-  i.caused_by = r and i.severity = sev1
+  r in i.caused_by and i.severity = sev1
 }

@@ -1,0 +1,92 @@
+# Case 10: a research paper, part 1 of 2. The paper as claims.
+#
+# The paper is the Morphaion white paper itself (docs/whitepaper.md,
+# version 0.1). Every claim, finding and score below is taken from the
+# white paper, the technical review (docs/reviews/2026-12-07-technical-
+# review.md) or the sufficiency cases; none is invented. GAP-A1 … A3:
+# see README.md.
+#
+# Not yet in Morph: `claim` (a shorthand for declaring a piece of
+# Knowledge, belonging to GAP-A1) and, in review.morph, `every(…)`.
+
+module whitepaper
+
+type Paper : Component {
+  version:   Text
+  lifecycle  draft -> under_review -> published -> superseded
+}
+
+type Section : Component { number: Text }      # part_of a Paper
+
+# A claim is knowledge stated by the paper, with its section as source.
+# Its status comes from evidence, as for an assumption (semantics 5):
+# untested, supported, contradicted or inconclusive.
+type Claim : Knowledge {
+  stated_in: Section
+}
+
+type Author : Actor { }
+type Reviewer : Actor { }
+
+# The central claim, in the review's words (adopted by the project):
+claim C0_ThreePrimitives "The structure, behaviour, changes, goals, outcomes and evolution of a system can be modelled consistently and verifiably with only three primitives" {
+  stated_in  section("Abstract"), section("3.1")
+  source     doc("reviews/2026-12-07-technical-review.md", "Summary")
+}
+
+# The three contributions of section 6:
+claim C1_ChangeIsOperation "Changing a process and running it are the same concept, a request" {
+  stated_in  section("6")
+}
+claim C2_SelfChanging "The model can change its own definitions, and the past stays judged by the rules of its time" {
+  stated_in  section("6")
+}
+claim C3_AgentsFirstClass "Agents act under the same rules as people; what they produce stays proposed until approved" {
+  stated_in  section("6")
+}
+claim C4_AgentContext "Agents given the model's context do better work" {
+  stated_in  section("1"), section("7")
+}
+
+# GAP-A1: the claims form an argument. C0 rests on C1 and C2 among
+# others, and the paper says so only in prose. Wanted: `rests on` between
+# claims, with support and doubt that travel along it:
+#
+#   claim C0_ThreePrimitives { rests on C1_ChangeIsOperation, C2_SelfChanging }
+#
+# A contradicted premise should mark every claim that rests on it as
+# needing review, as `needs_review` does for requirements (model 7).
+
+# Evidence: each sufficiency case is an experiment that can support or
+# contradict C0. The outcome measured is "no new primitive or concept
+# was needed"; gaps are recorded, not hidden.
+event CaseRun {
+  case:      Text
+  new_concepts_needed: Integer
+  gaps:      Integer
+  evidence:  File
+}
+
+# What the repository records today (examples/*/README.md):
+#   cases 1-4 (round 1)   new concepts 0   gaps 9   all resolved
+#   case 5 constitution   new concepts 0   gaps 6
+#   case 6 health         new concepts 0   gaps 4
+#   case 7 sports         new concepts 0   gaps 3
+#   case 8 theatre        new concepts 0   gaps 3
+#   case 9 processor      new concepts 0   gaps 3
+#
+# So C0 is *supported*: every case stayed within three primitives. Not
+# proven: the cases were written by the project, not by outsiders, no
+# parser has run them, and round 2 (a real organization) is not done.
+# C4 is *untested*: the agent study of section 7 has not been run.
+
+request EVAL-AgentStudy "Agent study" {
+  goal     C4_AgentContext
+  expects  first_pass_acceptance(with_context) >= first_pass_acceptance(without_context) + 10%
+           within 90d of done
+  assumes  "Agents with the model's context get more changes accepted on the first pass"
+             tested against control(agents_without_context)
+  owner    @ismail
+}
+# The 10% margin is an illustration; the white paper names the measure
+# (first-pass acceptance), not a threshold.

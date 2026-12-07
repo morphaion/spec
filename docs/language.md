@@ -2,7 +2,7 @@
 
 Design draft, version 0.1. Status: proposal.
 
-Morph is the language for writing Morphaion definitions as code: types, rules, requirements, processes, boards and change requests. Its goal is to describe processes mathematically and to manage them from that same description. Every construct has a formal meaning (section 8); a compiler checks a set of `.morph` files against the model, verifies properties such as process soundness, and turns them into the model's own events. Nothing in Morph adds new concepts; it is a writing surface for the concepts in [`model.md`](model.md).
+Morph is the language for writing Morphaion definitions as code: types, rules, requirements, processes, boards and change requests. Its goal is to describe processes mathematically and to manage them from that same description. Every construct has a formal meaning (section 8); a compiler checks a set of `.morph` files against the model, verifies properties such as process soundness, and turns them into the model's own events. Nothing in Morph adds new concepts; it is a writing surface for the concepts in [`model.md`](model.md). What the constructs mean in detail (event order, evaluation, concurrency, outcomes) is fixed in [`semantics.md`](semantics.md).
 
 > Morphaion as code: define the system the way infrastructure is defined with Terraform and policy with Rego.
 
@@ -140,7 +140,56 @@ rule SecondApproval on Payment {
 }
 ```
 
-A `rule` is Knowledge of the *rule* kind plus the standing Requirement that enforces it. `because` keeps the human rationale next to the logic. A rule written by an agent compiles to `KnowledgeProposed`, never to an approved rule.
+A `rule` is Knowledge of the *rule* kind plus the standing Requirement that enforces it. A rule is **detective**: it is checked after the fact, and a violation raises an issue. Where a violation must never be recorded at all, write an **invariant**: it is checked when events are committed, and a change that would break it is rejected.
+
+```
+invariant WithinBudget on CostCenter {
+  require sum(r.amount for r in reservations) <= budget
+  because "Two approvals at the same moment must not overspend together"
+}
+```
+
+An invariant is enforced on its consistency boundary, here one cost center: approvals reserve budget with an event in the same group, and two groups that read the same cost center cannot both commit unchanged. See [`semantics.md`](semantics.md), section 3. `because` keeps the human rationale next to the logic. A rule written by an agent compiles to `KnowledgeProposed`, never to an approved rule.
+
+### Precedence
+
+Rules from different sources can contradict. A precedence says which one prevails:
+
+```
+precedence LegalOrder {
+  ranks  constitution > statute > regulation
+  then   specific                  # a narrower scope prevails
+  then   later                     # the rule adopted later prevails
+}
+
+rule ArchivesAct_s4 on PublicBody {
+  rank    statute
+  require personal_data.retention >= 10y
+}
+
+rule DataProtectionAct_s9 on PublicBody {
+  rank    statute
+  require personal_data.retention <= 5y
+}
+
+rule HospitalRecords_s2 on PublicHospital {
+  rank    regulation
+  require personal_data.retention >= 20y
+  prevails over DataProtectionAct_s9          # an explicit exception
+}
+```
+
+- **`rank`** places a rule in a precedence; rank names resolve to the precedence that declares them, so one module can use a legal order and another a company policy order.
+- **`then specific`** and **`then later`** add specificity and recency, in the order written. A precedence may leave either out.
+- **`prevails over`** names rules this one prevails over, whatever their rank.
+
+`morph check` finds every group of rules that cannot hold together and names the rules that cause it. Where precedence orders them, the losing rule is *defeated* for the instances concerned and reported as such; where it cannot, the conflict is reported as an Issue. See [`semantics.md`](semantics.md), section 2.4.
+
+```
+✗ conflict  ArchivesAct_s4 × DataProtectionAct_s9 on PublicBody
+            retention >= 10y and retention <= 5y
+            resolved: DataProtectionAct_s9 prevails (LegalOrder: later)
+```
 
 ### Properties
 
@@ -235,7 +284,7 @@ derive split_order(r: PurchaseRequest) {
 }
 ```
 
-`sum`, `count`, `min`, `max` and `avg` are reserved words. Two variables are never multiplied, and an aggregate never depends on itself; within those limits every condition stays decidable.
+`sum`, `count`, `min`, `max` and `avg` are reserved words. Two variables are never multiplied, a divisor is always a constant, and an aggregate never depends on itself; within those limits every condition stays decidable.
 
 ### Metrics
 
@@ -278,6 +327,36 @@ requirement AnswerInTwoDays on Ticket {
 
 A schedule decides who holds a role at each moment. Swaps and overrides are events, so "who was on call at 03:12?" has an exact answer.
 
+### Clocks
+
+A clock counts only the time something is going on:
+
+```
+clock ResponseClock for Ticket {
+  initially running
+  stops  on WaitingForCustomer
+  runs   on CustomerReplied
+  in     BusinessDays
+}
+
+requirement FirstAnswer on Ticket {
+  require answered within 4h on ResponseClock of opened
+}
+
+clock ShotClock for Possession {
+  initially running
+  stops  on Whistle, Timeout
+  runs   on BallLive
+  resets on Possession
+}
+```
+
+- **`runs on`**, **`stops on`** and **`resets on`** name the events that start, pause and zero the clock for one instance of the type after `for`; `initially` says whether it starts running.
+- **`in <calendar>`** counts only the time inside the calendar, so a ticket clock can pause both at night and while waiting for the customer.
+- **`within … on <clock> of …`** counts a duration on a clock, as `in <calendar>` does on a calendar. A process timer can use one too: `after 45m on GameClock`.
+
+A deadline on a stopped clock does not come nearer. Because a clock may stop for good, a timer on a clock never ends a wait on its own: `morph check` asks for a wall-clock timer next to it. See [`semantics.md`](semantics.md), section 1.5.
+
 ### Personal data and visibility
 
 ```
@@ -298,8 +377,8 @@ event Quote sealed until rfq.deadline visible to role(Buyer) {
 }
 
 requirement CandidateDataErased on Application {
-  when    outcome = rejected
-  require personal_data.erased within 180d of decided
+  when    status = rejected
+  require personal_data.erased within 180d of status.entered_at
 }
 ```
 
@@ -358,6 +437,7 @@ request REQ-481 "Bulk payments" {
   must     tests.pass, contract.unchanged("api/v1"), SecondApproval
   expects  weekly_manual_payment_hours < 20h within 90d of done
   assumes  "Most manual payment work is single payments entered one by one"
+             tested against baseline
   owner    agent(Coder)
   reviewer @ayse
 }
@@ -367,7 +447,34 @@ request REQ-481 "Bulk payments" {
 
 - **`must`** lists completion requirements: was the work done right? The request cannot be done until each holds with evidence.
 - **`expects`** lists outcome requirements: did the work have the effect it was made for? They are measured after the request is done, within their window, and never block completion.
-- **`assumes`** names what the request rests on. Each assumption is recorded as *proposed* knowledge. When the window closes, a met outcome confirms it; a missed outcome refutes it and opens an Issue, even if every `must` passed.
+- **`assumes`** names what the request rests on, and `tested against` says how: against a `baseline` (the same measure before) or a `control(…)` group. Each assumption starts *untested*. When the window closes, a met outcome makes it *supported*. A missed outcome always opens an issue, even if every `must` passed; it makes the assumption *contradicted* only if it was tested against something and no confounder (an outside factor that moved the same measure) was recorded, and *inconclusive* otherwise. See [`semantics.md`](semantics.md), section 5.
+
+When several assumptions compete to explain one case, they form a differential:
+
+```
+differential Cause for Encounter {
+  candidates  "Heart failure", "Anaemia", "Chronic kidney disease"
+  exclusive
+  chosen by   role(AttendingPhysician)
+}
+```
+
+At run time, `Finding` events support a candidate or rule it out, more candidates can be added, and an authorized actor records a `CandidateChosen` decision. In an `exclusive` differential, choosing one rejects the others; when all are ruled out, the differential raises an Issue. Incidents use the same construct for root causes, without `exclusive`. See [`semantics.md`](semantics.md), section 5.1.
+
+Beliefs are recorded at run time, not declared: a `BeliefStated` event gives a holder, a statement, a degree and its grounds, and an `Asserted` event records what someone said. Rules and derivations read them:
+
+```
+rule ReviewWhenTheBoardDoubts on Decision {
+  require belief(ArchitectureBoard, self.rests_on) > doubtful
+  because "A decision the board now doubts is reviewed"
+}
+
+derive misled(r: Request) {
+  exists(a for a in Asserted where a.statement in r.assumptions and insincere(a))
+}
+```
+
+`belief(holder, statement)` is the holder's latest degree of belief in the statement, or `none` if nothing is recorded. Degrees are an ordered enumeration, *disbelieved* < *doubtful* < *suspected* < *likely* < *certain*, so ordinary comparisons apply and no new syntax is needed. `mistaken(holder, statement)` and `insincere(assertion)` are derived. See [`semantics.md`](semantics.md), section 5.2.
 
 Outcomes can also be written on a request type as templates, measured for every instance:
 
@@ -458,7 +565,7 @@ first {
 
 Whichever happens first wins; the other branches are withdrawn.
 
-**Blocks and ending.** A branch holds one flow or a block of flows in braces. `end <result>` finishes the process instance with a named result and withdraws everything still running:
+**Blocks and ending.** A branch holds one flow or a block of flows in braces. A process runs `for` one type with a lifecycle, usually a request type. A step that changes the subject's state says so with `moves a -> b`. `end <state>` finishes the instance, withdraws everything still running and moves the subject into that terminal state of its lifecycle. `morph check` proves that the state is terminal and reachable from wherever the `end` stands, so where a process ended and where its subject stands always agree:
 
 ```
 first {
@@ -592,7 +699,7 @@ The constructs cover the most used patterns from the Workflow Patterns catalogue
 
 - **No deadlock:** a `join all` never waits for a branch that a `choose` may skip.
 - **No orphaned work:** every parallel branch flows into a join or to the end, so a finished process leaves nothing running.
-- **No endless wait:** every `wait` has a timeout or a competing branch.
+- **No endless wait:** every `wait` has a timeout or a competing branch. A timer on a clock does not count on its own, because a clock may stop for good.
 - **Complete choices:** every `choose` either has `otherwise` or provably covers all cases.
 - **Compensation coverage:** every step that changes something outside the system and can be followed by a failure has a compensating step, or is marked `irreversible`.
 - **Windows always close:** every `collect` has a closing trigger that is guaranteed to fire (a time, a duration or a count bounded by one), not only an outside event.
@@ -605,7 +712,7 @@ The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so th
 ```
 File        ::= LanguageVersion? ModuleDecl? Import* Definition*
 Definition  ::= 'internal'? ( TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
-              | RuleDef | RequirementDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
+              | RuleDef | RequirementDef | InvariantDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
               | ProcessDef | BoardDef | RequestDef | DeriveDef | RelateDef )
 Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | expects | assumes
 Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke | End
@@ -782,8 +889,8 @@ An organization changes a policy the way it changes anything else: a request wit
 | Command | What it does |
 |---|---|
 | `morph fmt` | Formats files canonically |
-| `morph check` | Parses, resolves names and types, finds conflicting or unreachable rules |
-| `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks |
+| `morph check` | Parses, resolves names and types, finds unreachable rules, and finds groups of rules that cannot hold together, naming the rules that cause each and how precedence resolves it |
+| `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks, rule conflicts added and removed |
 | `morph apply` | Opens a type-change Request with the plan attached; after approval, records the change as one atomic event group |
 | `morph render` | Writes a slice of the current model as Morph, for review or as agent context. `--at <time>` renders the model as it stood at that moment, `--as-known-at <time>` as it was known then |
 | `morph check --against <library>` | Compares the model with a standard or policy written as a requirement library and reports every gap (section 9) |
@@ -804,7 +911,7 @@ The compiler never writes state directly. Its only output is events, so everythi
 
 ## 8. Formal semantics
 
-The purpose of Morph is to describe processes mathematically and to manage them from the same description. Every construct therefore has one formal meaning, and the compiler's job is to produce that meaning, not just events.
+The purpose of Morph is to describe processes mathematically and to manage them from the same description. Every construct therefore has one formal meaning, and the compiler's job is to produce that meaning, not just events. The table below names the formal object behind each construct; [`semantics.md`](semantics.md) defines event order and replay, three-valued evaluation, stratification, concurrency, process results and outcomes, and says which guarantee comes from which layer.
 
 | Morph construct | Formal object | What it makes provable |
 |---|---|---|
@@ -815,16 +922,21 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `process` with `step`, `only if`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
 | `parallel`, `join`, `choose`, `first`, `for each`, `wait` | Standard workflow-net patterns (section 4.3) | No deadlock, no orphaned branch, no endless wait |
 | `collect` | A coloured Petri-net place between two timed transitions, plus an aggregate over the collected tokens | The window always closes and always yields one deterministic result |
-| `rule`, `requirement` | A predicate over the state graph, with linear arithmetic | Consistency: no two rules demand contradictory conditions (decidable by SMT) |
+| `rule`, `requirement` | A predicate over the state graph, with linear arithmetic, evaluated to satisfied, violated or unknown | Consistency: every group of rules that cannot hold together is found and named by a minimal core (decidable by SMT); precedence says which rule prevails |
+| `precedence`, `rank`, `prevails over` | A strict partial order over rules; defeasible evaluation in a lower stratum | Which rule applies when rules conflict, and that no conflict goes unreported |
+| `clock` | A piecewise-linear function of time, folded from start, stop and reset events | Deadlines on paused time; stays in linear arithmetic |
+| `differential` | A group of assumptions with findings, a choice and, if exclusive, mutual rejection (stratified Datalog) | Which candidates are open, chosen, ruled out or rejected, and when a differential is exhausted |
+| `belief`, `mistaken`, `insincere` | Relations folded from belief and assertion events, indexed by holder and time | What any actor held true at any moment, and where that differed from the model or from what they said |
+| `invariant` | A predicate checked at commit, with optimistic concurrency on its consistency boundary | No committed event group ever breaks it, whatever runs at the same time |
 | `sum`, `count`, `min`, `max`, `avg` | Stratified aggregation in Datalog | An aggregate never depends on itself; evaluation ends in one fixed point |
 | `metric` | A named observation, bound to a port, a query and a sampling interval | Every measure a requirement uses has a known source |
 | `calendar`, `schedule` | Sets of time intervals; a function from time to role holder, derived from events | Durations in business time are exact; the role holder at any moment is known |
 | `personal`, `visible to`, `sealed until` | A read-permission relation; payloads behind per-person keys | No role reads sealed data before its condition; erased data stays erased while the facts remain |
 | `waivable by` | A requirement whose result may be *waived* for one instance by a Decision | Waivers are counted apart from satisfied requirements |
-| Branch blocks, `end` | A sub-net per block; `end` is a transition to the final place that withdraws remaining tokens | Soundness still holds: an ended instance leaves nothing running |
+| Branch blocks, `end`, `for` | A sub-net per block; `end` is a transition to the final place that withdraws remaining tokens and moves the subject to a terminal state | Soundness still holds; the process result and the subject's lifecycle agree |
 | `tag`, `namespace`, `broader` | A concept hierarchy (a partial order) with a classification relation | Every tag in use is defined; no cycles in `broader`; single-valued namespaces hold |
 | `within`, `for` | A formula of metric temporal logic | Deadlines and durations can be monitored and checked |
-| `expects`, `assumes` | An outcome formula evaluated over a window after completion, linked to the assumptions it tests | Completion never depends on an outcome; every closed window confirms or refutes its assumptions |
+| `expects`, `assumes … tested against …` | An outcome formula evaluated over a window after completion; each assumption it tests moves to supported, contradicted or inconclusive | Completion never depends on an outcome; no assumption is contradicted without a stated comparison and an absence of recorded confounders |
 | `board` | A threshold function over vote events | A decision is reached exactly when the quorum and veto conditions hold |
 | `derive` | A Datalog program; its meaning is the least fixed point | Derivations always terminate and give one result |
 | `migrate` | A map from the states of version n to those of version n+1 | Every open instance has a defined place in the new version |
@@ -850,6 +962,8 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Shared names:** do two modules define the same name without a `relate` between them? Does a file use a short name that two imports provide?
 - **Renames:** does a change remove a definition and add a similar one where a `renamed from` was probably meant? Are deprecated old names still in use?
 - **Splits:** do the conditions of all `split from` definitions of one source cover each instance exactly once?
+- **End states:** is every `end` a terminal state of the subject's lifecycle, reachable from where it stands?
+- **Invariant boundaries:** does an invariant read so widely that it would serialize much of the system?
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
 

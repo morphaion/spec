@@ -1,0 +1,123 @@
+# Case 11: a chain reaction, part 1 of 1.
+#
+# Twelve molecules in a closed vessel: 6 H2 and 6 Cl2. Light splits a
+# chlorine molecule into two radicals, and a chain starts: each radical
+# takes an atom and leaves a new radical behind, until two radicals meet
+# and the chain ends. The overall result is H2 + Cl2 -> 2 HCl.
+#
+# Only the deterministic side is modelled: which reactions exist, what
+# they consume and produce, what must always hold (atoms are conserved),
+# which states can be reached, and, for one recorded run, exactly which
+# event caused which. Rates and probabilities (kinetics) are left to a
+# simulator adapter; see GAP-K3. The mechanism is the textbook
+# hydrogen-chlorine chain, simplified: no wall reactions, no third body.
+
+module vessel
+
+enum Element { H, Cl }
+
+# A species is a kind of molecule or radical. Its amount in the vessel is
+# derived from events, never stored (GAP-K2 discusses counts vs
+# individual molecules).
+type Species : Component {
+  formula: Text
+  radical: Boolean
+}
+
+relate contains: Species -> Element { atoms: Integer }
+
+# A reaction is knowledge: what it consumes and produces, with
+# coefficients. Six reactions, written as data rather than new syntax:
+type Reaction : Knowledge {
+  kind: enum { initiation, propagation, termination }
+}
+relate consumes: Reaction -> Species { n: Integer }
+relate produces: Reaction -> Species { n: Integer }
+
+#   initiation    R1  Cl2      + light -> 2 Cl·
+#   propagation   R2  Cl· + H2         -> HCl + H·
+#   propagation   R3  H·  + Cl2        -> HCl + Cl·
+#   termination   R4  2 Cl·            -> Cl2
+#   termination   R5  H·  + Cl·        -> HCl
+#   termination   R6  2 H·             -> H2
+
+event Photon  { absorbed_by: Species }               # from the light source adapter
+event Reacted { reaction: Reaction }                 # from the simulator adapter
+event Charged { species: Species  n: Integer }       # the initial filling
+
+# Amount of a species: what was charged, plus what reactions produced,
+# minus what they consumed. A linear aggregate over events (language 3).
+derive amount(s: Species) {
+  sum(c.n for c in Charged where c.species = s)
+  + sum(p.n for e in Reacted, p in produces(e.reaction) where p.species = s)
+  - sum(c.n for e in Reacted, c in consumes(e.reaction) where c.species = s)
+}
+
+derive atoms(x: Element) {
+  sum(amount(s) * contains(s, x).atoms for s in Species)
+}
+# `contains(s, x).atoms` is a declared constant per species, so the
+# product stays linear.
+
+# A reaction cannot happen without its reactants: an invariant, so a
+# Reacted event that would make any amount negative is rejected at
+# commit, even if the simulator reports two collisions at once.
+invariant NoNegativeAmount on Species {
+  require amount(self) >= 0
+  because "A reaction needs its reactants present"
+}
+
+# Conservation of mass: atoms are neither created nor destroyed.
+invariant AtomsConserved on Element {
+  require atoms(self) = sum(c.n * contains(c.species, self).atoms for c in Charged)
+  because "Every reaction conserves each element"
+}
+# `morph check` can prove this once for all runs, not per event: each
+# reaction's atom balance is a constant (sum of produced minus consumed),
+# and if every balance is zero the invariant holds in every reachable
+# state. In Petri-net terms it is a place invariant, found by linear
+# algebra over the reaction table.
+
+rule InitiationNeedsLight on Reaction {
+  when    kind = initiation
+  require every(e for e in Reacted where e.reaction = self
+                and exists(p for p in Photon where caused(p, e)))
+  because "Chlorine splits only when it absorbs light"
+}
+
+# The chain, as causes. Each Reacted event names, among its causes, the
+# event that produced the radical it consumed. The chain is then a
+# recursive derivation over causes, evaluated per run:
+derive chain(e: Reacted, start: Reacted) {
+  e = start and start.reaction.kind = initiation
+  or (caused(prev, e) and chain(prev, start) and e.reaction.kind != initiation)
+}
+derive chain_length(start: Reacted) {
+  count(e for e in Reacted where chain(e, start))
+}
+
+# Questions with exact answers, for any recorded run:
+#   - Which photon started the chain that produced this HCl molecule?
+#   - How long was each chain, and how did it end (R4, R5 or R6)?
+#   - What did the vessel hold after the 17th reaction, as recorded?
+#   - If one collision is corrected (recorded late, earlier valid time),
+#     which later reactions lose their ground? (semantics 1.4: an
+#     invalidated-transition issue, exactly as for a VAR decision)
+
+# GAP-K1: the reactions form a cycle. R2 produces H·, which R3 consumes
+# to produce Cl·, which R2 consumes. Semantics 6 requires the graph of
+# reactions (event type -> transition -> event type) to be acyclic, so
+# that no endless chain can run. Chemistry needs the cycle; what stops it
+# is that every turn consumes H2 or Cl2, and there are only six of each.
+#
+# GAP-K4: questions about every possible run, not one recorded run:
+#   - Can the vessel end with a radical left over? (No: radicals are
+#     made and removed in pairs and propagation keeps their number, so
+#     it is always even, and any two radicals can terminate.)
+#   - With light always on, is 12 HCl the only state where nothing can
+#     react? (Yes: no radicals and no Cl2 left means all 12 Cl atoms are
+#     in HCl, which uses all 12 H atoms.) Without light, every state
+#     with no radicals is final.
+#   - What is the longest possible chain?
+# `morph check` proves soundness for workflow nets only; a reaction
+# network is a general Petri net. See README.md.

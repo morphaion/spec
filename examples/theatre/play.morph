@@ -1,0 +1,101 @@
+# Case 8, part 2. The story: "The Keeper's Ledger".
+#
+# A storm. The lighthouse keeper Oskar is found dead at the foot of the
+# stairs. His ledger, which records who owes him money, is missing. Three
+# people were in the lighthouse: his niece Iris, the doctor Halvard and
+# the housekeeper Petra. Halvard calls it an accident. The audience sees
+# Petra hide the ledger in act 1, and believes she is guilty. In act 3 the
+# truth comes out: Halvard pushed Oskar to stop the ledger reaching the
+# harbour master; Petra hid it to keep it from him.
+#
+# The story is a model of its own: its people are actors, its facts are
+# events, and what each of them knows is the point.
+
+module keepers_ledger
+
+type Person : Actor { }
+
+# What happened, in story time. Valid time is when it happened in the
+# story; recorded time is when the audience learns it (see GAP-T3).
+
+event Argument { between: Person, Person  about: Text }
+event Fall     { victim: Person }
+event Push sealed until scene(3, 4) {                # the reveal
+  by: Person  victim: Person
+}
+event LedgerHidden visible to role(Audience) {        # dramatic irony
+  by: Person
+}
+event LedgerFound  { by: Person }
+
+# Flashback: act 3, scene 2 shows the argument the night before the
+# death. It is recorded in act 3 with a valid time in act 1's past, a
+# retroactive fact (semantics 1.4) like a late lab result.
+
+# The mystery is an exclusive differential (semantics 5.1). The
+# inspector records findings; the audience follows the same structure.
+
+type Inquiry : Request {
+  victim: Person
+  lifecycle open -> closed
+}
+
+differential Culprit for Inquiry {
+  candidates  "Accident", "Iris", "Halvard", "Petra"
+  exclusive
+  chosen by   role(Inspector)
+}
+
+# Findings, scene by scene (each is a Finding event at run time):
+#
+#   1.3  Halvard: "He slipped."             supports  Accident   (by Halvard)
+#   1.5  Petra hides the ledger             supports  Petra      (seen by the audience only)
+#   2.2  Wet boot prints on the top step    rules_out Accident   (by Inspector)
+#   2.4  Iris was at the harbour all night  rules_out Iris       (by Inspector)
+#   3.2  Flashback: Halvard's debt in the
+#        ledger, argument with Oskar        supports  Halvard
+#   3.4  Petra hands over the ledger        rules_out Petra
+#   3.4  CandidateChosen: Halvard           (by Inspector)
+#
+# `exclusive` rejects Petra and the others with the decision as cause.
+# The play's structure is checkable: the differential is never exhausted,
+# and the choice comes last.
+
+rule TheChoiceComesLast on Inquiry {
+  require CandidateChosen.valid_at >= scene(3, 4)
+  because "The culprit is named in the final scene"
+}
+
+rule FairPlay on Inquiry {
+  require count(f for f in findings where f.supports = chosen
+                and f.valid_at < scene(3, 4)) >= 1
+  because "Fair play: the audience saw at least one clue for the culprit before the reveal"
+}
+
+# What each character believes (GAP-T2, resolved; semantics 5.2).
+# Beliefs are BeliefStated events at run time, kept apart from what each
+# character says (Asserted):
+#
+#   1.3  Asserted     Halvard: "Accident"
+#        BeliefStated Halvard: Halvard certain          (visible to role(Audience) only in 3.4)
+#   1.5  BeliefStated Inspector: Petra suspected, grounds: ledger missing
+#   2.1  BeliefStated Petra: Halvard likely, grounds: the argument she overheard
+#   3.4  BeliefStated Inspector: Halvard certain, grounds: findings 3.2, 3.4
+#
+# Derived, with no extra rules: Halvard's assertion at 1.3 is insincere;
+# the inspector's belief in Petra is mistaken from 3.4 on, once the
+# inquiry chooses Halvard; Petra was right before anyone else.
+
+rule TheDetectiveIsWrongAtFirst on Inquiry {
+  require exists(t for t in scenes where mistaken(role(Inspector), "Culprit", t))
+  because "Genre convention: the inspector suspects the wrong person for a while"
+}
+
+# GAP-T1: the play within the play. In act 2, Iris stages a short scene
+# for the guests that re-enacts the fall, to watch Halvard's face. That
+# inner scene has its own actors (the guests play Oskar and the killer),
+# its own time and its own truth, and none of its events happened in the
+# story. Wanted: a nested module that is a world of its own, whose events
+# are facts *inside* it and claims *about* the outer one:
+#
+#   world ReEnactment within keepers_ledger { … }

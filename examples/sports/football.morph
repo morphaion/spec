@@ -1,0 +1,104 @@
+# Case 7: the rules of a game, part 1 of 2. Association football.
+#
+# Simplified and paraphrased; not the official Laws of the Game. The aim
+# is to see whether rules made for play, with a referee, a clock and a
+# score, fit the same model as laws and processes. GAP-S1 … S3: README.
+
+module football
+
+type Team : Actor { }
+type Player : Actor {
+  team:   Team
+  number: Integer
+  status: lifecycle bench -> on_pitch -> substituted
+  transition on_pitch -> sent_off { by role(Referee) }
+}
+
+type Match : Request {
+  home:  Team
+  away:  Team
+  lifecycle scheduled -> first_half -> half_time -> second_half
+            -> full_time
+  transition full_time -> extra_time  { by role(Referee) }
+  transition extra_time -> penalties  { by role(Referee) }
+  transition full_time  -> finished   { by role(Referee) }
+  transition extra_time -> finished   { by role(Referee) }
+  transition penalties  -> finished   { by role(Referee) }
+}
+
+event Goal         { match: Match  by: Player  own_goal: Boolean }
+event Caution      { match: Match  player: Player }        # yellow card
+event SendingOff   { match: Match  player: Player }        # red card
+event Substitution { match: Match  off: Player  on: Player }
+event OffsideCalled { match: Match  player: Player }
+event Restart      { match: Match  kind: enum { kick_off, free_kick, penalty, throw_in, corner, goal_kick } }
+
+# The score is not stored. It is derived from goals, so a goal that VAR
+# cancels simply stops counting (see the end of this file).
+derive score(m: Match, t: Team) {
+  count(g for g in m.goals where g.by.team = t and not g.own_goal)
+  + count(g for g in m.goals where g.by.team != t and g.own_goal)
+}
+
+# Two cautions are a sending-off: a reaction, recorded with both cards as
+# its causes.
+extend Player {
+  transition on_pitch -> sent_off on Caution
+    where count(c for c in Caution where c.player = self and c.match = current_match) = 2
+}
+
+invariant ElevenAtMost on Team {
+  require count(p for p in players where p.status = on_pitch) <= 11
+  because "At most eleven players on the pitch"
+}
+
+rule SevenAtLeast on Match {
+  require count(p for p in home.players where p.status = on_pitch) >= 7
+      and count(p for p in away.players where p.status = on_pitch) >= 7
+  because "A match cannot continue with fewer than seven players a side"
+}
+
+invariant SubstitutionLimit on Team {
+  require count(s for s in substitutions where s.match = current_match) <= 5
+  because "Five substitutions per team in a match (competition rule)"
+}
+
+invariant NoReturn on Substitution {
+  require on.status = bench
+  because "A substituted or sent-off player cannot come back"
+}
+
+# Offside is a judgement on positions at the moment the ball is played.
+# GAP-S2: the model has no geometry. Positions arrive as facts from an
+# adapter (assistant referee, tracking), and the referee's call is the
+# event that counts.
+
+process PlayMatch v1 for Match {
+  step kick_off by role(Referee) moves scheduled -> first_half
+  wait HalfTime match match.id within 60m else step end_half by role(Referee)
+  step second_kick_off by role(Referee) moves half_time -> second_half
+  wait FullTime match match.id within 60m else step end_match by role(Referee)
+  choose {
+    when knockout and score(match, home) = score(match, away)
+         -> step extra_time by role(Referee) moves full_time -> extra_time
+    otherwise -> end finished
+  }
+}
+
+# Football's clock does not stop: 45 minutes of a half run on the wall
+# clock, and the referee adds time at the end. `within 60m` is the outer
+# wall-clock bound that every wait needs; the half ends when the referee
+# says so. Basketball needs a clock that stops (see basketball.morph).
+
+# VAR. A goal recorded at 63' is reviewed and cancelled at 65' for an
+# offside at 62'. That is a retroactive correction (semantics 1.4): an
+# OffsideCalled event with valid time 62', recorded at 65'. The goal stays
+# in history; it no longer counts, so the score re-derives, and the
+# restart that followed it becomes an `invalidated transition` Issue.
+# Fits without change.
+
+rule GoalNeedsNoOffside on Goal {
+  require not exists(o for o in OffsideCalled
+                     where o.match = match and o.valid_at in last 30s before valid_at)
+  because "A goal from an offside position does not count (simplified)"
+}

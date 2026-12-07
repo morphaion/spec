@@ -25,6 +25,10 @@ type PurchaseRequest : Request {
   requester:   Person
   supplier:    Supplier
   lifecycle draft -> approved -> ordered -> received -> invoiced -> paid
+  transition draft -> rejected { by role(TeamLead), role(DepartmentHead), role(CFO) }
+  transition ordered  -> received on GoodsReceived
+    where sum(g.quantity for g in goods_receipts) = quantity
+  transition received -> invoiced on InvoiceIn
 }
 
 type RFQ : Request {
@@ -43,34 +47,36 @@ event PurchaseOrderSent { purchase: PurchaseRequest }
 event GoodsReceived     { purchase: PurchaseRequest  quantity: Integer }
 event InvoiceIn         { purchase: PurchaseRequest  amount: Money }
 event PaymentSent       { purchase: PurchaseRequest  amount: Money }
+event BudgetReserved    { cost_center: CostCenter  purchase: PurchaseRequest  amount: Money }
 
 rule TeamLeadApproval on PurchaseRequest {
   when    amount <= 5_000 EUR
-  require approvals(role(TeamLead)) >= 1
-  because "Small purchases are approved in the team"
+  require approvals(role(TeamLead), distinct from requester) >= 1
+  because "Small purchases are approved in the team, never by the requester"
 }
 
 rule DepartmentHeadApproval on PurchaseRequest {
   when    amount > 5_000 EUR and amount <= 50_000 EUR
-  require approvals(role(DepartmentHead)) >= 1
+  require approvals(role(DepartmentHead), distinct from requester) >= 1
   because "Mid-sized purchases are approved by the head of department"
 }
 
 rule CfoApproval on PurchaseRequest {
   when    amount > 50_000 EUR
-  require approvals(role(CFO)) >= 1
+  require approvals(role(CFO), distinct from requester) >= 1
   because "Large purchases are approved by the CFO"
 }
 
-rule FourEyes on PurchaseRequest {
-  require approvals(distinct from requester) >= 1
-  because "Nobody approves their own purchase"
-}
+# Four eyes is part of each tier rule above: the approval that meets the
+# tier must itself come from someone other than the requester. A separate
+# rule could be met by a different approval than the one that counts.
 
-rule WithinBudget on PurchaseRequest {
-  require amount <= cost_center.budget
-                    - sum(r.amount for r in cost_center.requests where r.approved)
-  because "Approved purchases stay within the cost center budget"
+# Preventive, not detective: two approvals at the same moment must not
+# overspend together. Each approval reserves budget in the same event
+# group, and the invariant is checked on the cost center at commit.
+invariant WithinBudget on CostCenter {
+  require sum(r.amount for r in reservations) <= budget
+  because "Reserved money never exceeds the cost center budget"
 }
 
 rule ThreeWayMatch on PurchaseRequest {
@@ -91,7 +97,7 @@ derive split_order(r: PurchaseRequest) {
       where x.supplier = r.supplier over last 7d) > 5_000 EUR
 }
 
-process Sourcing v1 {
+process Sourcing v1 for RFQ {
   collect Quote match rfq.id {
     open    at rfq.published
     close   at rfq.deadline
@@ -104,14 +110,19 @@ process Sourcing v1 {
   }
 }
 
-process PurchaseToPay v1 {
+process PurchaseToPay v1 for PurchaseRequest {
   step submit   by role(Employee)
   step approve  by role(TeamLead), role(DepartmentHead), role(CFO)
+                records BudgetReserved
+                moves draft -> approved
   step order    by role(Buyer)          records PurchaseOrderSent
+                                        moves approved -> ordered
 
   wait GoodsReceived match purchase.id within 30d else step chase by role(Buyer)
   wait InvoiceIn     match purchase.id within 60d else step chase_invoice by role(Buyer)
 
   step pay      by agent(Payments)      requires ThreeWayMatch
-                                        records PaymentSent    irreversible
+                                        records PaymentSent
+                                        moves invoiced -> paid irreversible
+  end paid
 }

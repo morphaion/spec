@@ -1,0 +1,98 @@
+# Case 12: shortest paths, part 1 of 1.
+#
+# A small road network with six junctions. Roads open, close and change
+# travel time through events; the shortest route between any two
+# junctions is derived, and re-derived when the network changes.
+#
+# Morph is declarative: it says *what* the shortest path is, not *how*
+# to find it. Whether the evaluator runs Dijkstra, Bellman-Ford or an
+# incremental algorithm is its own choice, and must give the same answer.
+
+module roads
+
+type Junction : Component { name: Text }
+
+type Road : Component {
+  from:    Junction
+  to:      Junction
+  minutes: Integer
+  lifecycle open -> closed -> open
+}
+
+event RoadOpened   { road: Road }
+event RoadClosed   { road: Road  reason: Text }
+event TravelTimeChanged { road: Road  minutes: Integer }
+
+invariant NoNegativeTime on Road {
+  require minutes >= 1
+  because "Travel takes time; no road shortens a trip"
+}
+
+#   A ──4── B ──3── D
+#   │       │       │
+#   2       1       2
+#   │       │       │
+#   C ──5── E ──1── F        (each road both ways; D–F = 2)
+
+derive edge(a: Junction, b: Junction, w: Integer) {
+  exists(r for r in Road where r.status = open and r.from = a and r.to = b and r.minutes = w)
+  or exists(r for r in Road where r.status = open and r.from = b and r.to = a and r.minutes = w)
+}
+
+# What Morph can say today: paths of at most n hops, enumerated by
+# recursion without an aggregate, then the minimum taken in a higher
+# stratum. Correct and stratified (semantics 2.3), but it enumerates
+# every path up to the bound: exponential in the worst case, and the
+# bound must be written by hand (here 5 = junctions - 1).
+derive reach(a: Junction, b: Junction, cost: Integer, hops: Integer) {
+  edge(a, b, cost) and hops = 1
+  or (reach(a, m, c1, h1) and edge(m, b, w) and cost = c1 + w
+      and hops = h1 + 1 and hops <= 5)
+}
+derive distance(a: Junction, b: Junction) {
+  min(c for c in reach(a, b, c, _))
+}
+
+# GAP-G1: the natural definition is recursion *through* the minimum:
+#
+#   derive distance(a: Junction, b: Junction) {
+#     min( 0                                 when a = b,
+#          distance(a, m) + w                for edge(m, b, w) )
+#   }
+#
+# Semantics 2.3 rejects it: an aggregate may not depend on itself. Yet
+# it has one clear meaning. With non-negative weights, `min` only ever
+# lowers a value, every value is bounded below, and a finite graph has
+# finitely many paths, so iteration reaches a least fixed point (this is
+# Datalog over a lattice, the min-plus semiring). See README.md.
+
+# Which way to go, once distances exist: the next junction on a shortest
+# route. A plain rule in a higher stratum; ties broken by the lower ID so
+# the answer is deterministic.
+derive next_hop(a: Junction, b: Junction, m: Junction) {
+  edge(a, m, w) and w + distance(m, b) = distance(a, b)
+  and not exists(m2 for m2 in Junction
+                 where edge(a, m2, w2) and w2 + distance(m2, b) = distance(a, b)
+                   and m2.id < m.id)
+}
+
+# A standing requirement that uses the result: every junction can reach
+# the hospital at F within 10 minutes.
+requirement HospitalWithin10 on Junction {
+  require distance(self, junction("F")) <= 10
+  because "Every junction is within ten minutes of the hospital"
+}
+
+# What changes give, with no extra work:
+#
+#   - RoadClosed(B–E) at 08:00: distances re-derive (retraction,
+#     semantics 2.3). A to F goes from 6 (A-B-E-F, 4+1+1) to 8 (A-C-E-F,
+#     2+5+1; A-B-D-F is 9). The farthest junction from F is then 8
+#     minutes away, so HospitalWithin10 still holds everywhere.
+#   - "Which route did the dispatcher see at 07:55, as known then?" The
+#     fold at that valid and recorded time (semantics 1).
+#   - A closure reported late (valid 07:40, recorded 08:10): routes given
+#     between 07:40 and 08:10 lose their ground and raise an issue, as a
+#     VAR decision does in the sports case.
+#   - morph plan on a new road C–F (3 minutes): which distances shrink
+#     and which requirements change, before the road is built.

@@ -22,11 +22,21 @@ type Application : Request {
   salary_offer:   Money   visible to role(HiringManager), role(HR)
   position:       Position
   internal:       Boolean
-  lifecycle applied -> screened -> interviewing -> decided -> offered -> hired
-  result:         enum { hire, rejection, withdrawal }
+  interviews_at:  Time
+
+  # One lifecycle, with every way an application can end as a terminal
+  # state, so the process result and the application always agree.
+  status: lifecycle applied -> screened -> interviewing -> decided -> offered -> hired
+  transition interviewing -> rejected  { by role(Recruiter) }
+  transition interviewing -> stalled   { by role(Recruiter) }
+  transition offered      -> declined  { by role(Recruiter) }
+  transition offered      -> expired   { by agent(Scheduler) }
+  transition interviewing -> withdrawn on Withdrawn
+  transition offered      -> withdrawn on Withdrawn
 
   expects review_rating >= meets within 180d of hired
   assumes "Structured interviews predict performance at six months"
+            tested against baseline
 }
 
 event Scorecard sealed until submitted_by(reader) {
@@ -37,6 +47,7 @@ event Scorecard sealed until submitted_by(reader) {
 
 event OfferAccepted { application: Application }
 event OfferDeclined { application: Application }
+event Withdrawn     { application: Application }
 
 board HiringPanel {
   members [role(HiringManager), role(Interviewer)]
@@ -47,8 +58,9 @@ board HiringPanel {
 }
 
 requirement CandidateDataErased on Application {
-  when    result = rejection
-  require personal_data.erased within 180d of decided
+  when    status = rejected or status = declined or status = expired
+          or status = withdrawn or status = stalled
+  require personal_data.erased within 180d of status.entered_at
   because "Data of rejected candidates is kept no longer than needed"
 }
 
@@ -64,31 +76,36 @@ rule ClearSignal on Application {
   because "Hire only on a clear signal, with no strong objection"
 }
 
-process Hiring v1 {
-  step screen by role(Recruiter)
+process Hiring v1 for Application {
+  step screen     by role(Recruiter)  moves applied -> screened
+  step schedule   by role(Recruiter)  moves screened -> interviewing
 
   collect Scorecard match application.id {
-    open    on first Scorecard
+    open    at application.interviews_at
     close   when count >= 3 or after 5d
     keep    last per actor
     select  all
-    if none -> step reschedule by role(Recruiter)
+    if none -> {
+      step report_no_feedback by role(Recruiter)
+      end stalled
+    }
     then    step debrief with selected
   }
 
   choose {
     when avg(s.score for s in selected) >= 3 -> step decide by HiringPanel
+                                                  moves interviewing -> decided
     otherwise                                -> {
       step reject by role(Recruiter)
       end rejected
     }
   }
 
-  step offer by role(Recruiter)
+  step offer by role(Recruiter) moves decided -> offered
   first {
     wait OfferAccepted match application.id -> step onboard by role(HR)
-    wait OfferDeclined match application.id -> { step reopen by role(Recruiter)  end declined }
-    after 7d                                -> { step expire by agent(Scheduler)  end expired }
+    wait OfferDeclined match application.id -> { step reopen_position by role(Recruiter)  end declined }
+    after 7d                                -> { step note_expiry by agent(Scheduler)  end expired }
   }
 
   end hired

@@ -1,0 +1,106 @@
+# Case 6: diagnosis and treatment, part 1 of 2. Patients, findings, rules.
+#
+# A fictional internal-medicine ward. Clinical rules and numbers are
+# illustrative, simplified on purpose, and not medical advice. Files:
+#
+#   clinical.morph  patients, observations, guidelines and their precedence
+#   care.morph      diagnostic work-up, treatment plan, outcome, deviation
+#
+# GAP-H1 … GAP-H4 mark what cannot be said yet; see README.md.
+
+module ward
+
+type Patient : Actor {
+  name:      Text     personal
+  born:      Date     personal
+  weight:    Decimal  personal              # kg
+  pregnant:  Boolean  personal
+  diabetic:  Boolean  personal
+  visible to role(Clinician), role(Nurse)
+}
+
+type Clinician : Actor { }
+
+# A finding is an event. Its valid time is when the sample was taken or
+# the sign observed; its recorded time is when the result arrived. A late
+# lab result is therefore a retroactive fact, not a changed one.
+
+event LabResult visible to role(Clinician) {
+  patient: Patient
+  test:    enum { hba1c, creatinine, troponin, inr }
+  value:   Decimal
+}
+
+event SymptomReported { patient: Patient  symptom: Text }
+
+metric heart_rate on Patient from port(BedsideMonitor)
+  query "hr" unit bpm every 1m
+
+metric egfr on Patient from port(LabSystem)
+  query "egfr_ckd_epi" unit ml_min every 1d
+# GAP-H2: eGFR is a non-linear formula of creatinine, age and sex. Morph
+# cannot compute it (no multiplication of variables, no exponents), so it
+# comes in as a metric computed outside. Fine for eGFR; a problem when a
+# dose rule itself is non-linear (body surface area for chemotherapy).
+
+type Medication : Component {
+  substance: enum { metformin, statin, warfarin, ibuprofen, insulin }
+}
+
+type Prescription : Request {
+  patient:    Patient
+  medication: Medication
+  dose_mg:    Decimal
+  lifecycle   proposed -> active -> stopped
+}
+
+# Where clinical rules come from, and which prevails when they conflict.
+# Accepted in model 6.4: patient safety rules over national guidelines
+# over the ward's own protocol; then the more specific rule.
+
+precedence ClinicalOrder {
+  ranks  safety > guideline > protocol
+  then   specific
+}
+
+rule StatinForDiabetics on Patient {
+  rank    guideline
+  when    diabetic and age >= 40
+  require active_prescription(statin)
+  because "Diabetic adults over 40 receive a statin (illustrative guideline)"
+  waivable by role(AttendingPhysician)
+}
+
+rule NoStatinInPregnancy on Patient {
+  rank    safety
+  when    pregnant
+  require not active_prescription(statin)
+  because "Statins are contraindicated in pregnancy (illustrative)"
+}
+
+# morph check (semantics 2.4) finds the pair: in the situation
+# pregnant and diabetic and age >= 40, no state meets both. Neither `when`
+# implies the other, so specificity does not decide; rank does:
+# NoStatinInPregnancy prevails, StatinForDiabetics is *defeated* for that
+# patient and reported as such, not as violated.
+
+invariant NoWarfarinWithNsaid on Patient {
+  require not (active_prescription(warfarin) and active_prescription(ibuprofen))
+  because "Warfarin with an NSAID raises bleeding risk (illustrative)"
+}
+# An invariant, not a rule: the second prescription is rejected at commit,
+# even if two clinicians prescribe at the same moment (semantics 3).
+
+rule MetforminRenalLimit on Prescription {
+  rank    safety
+  when    medication.substance = metformin and patient.egfr < 30 ml_min
+  require status = stopped
+  because "Metformin is stopped when kidney function is very low (illustrative)"
+}
+
+rule WeightBasedDose on Prescription {
+  rank    protocol
+  when    medication.substance = insulin
+  require dose_mg <= 1 * patient.weight          # a constant times a field: linear
+  because "Starting dose at most 1 unit per kg (illustrative)"
+}

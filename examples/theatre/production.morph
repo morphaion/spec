@@ -1,0 +1,79 @@
+# Case 8: a play, part 1 of 2. The production.
+#
+# "The Keeper's Ledger" is an invented mystery in three acts, written for
+# this test. This file models the company that stages it; play.morph
+# models the story itself. GAP-T1 … T3: see README.md.
+
+module stage
+
+type Performer : Actor { }
+type Character : Concept { }             # a role in the story, not a person
+
+relate plays: Performer -> Character     # created and ended by events
+
+board Casting {
+  members [@director, @producer, @playwright]
+  quorum  2
+  veto    @director
+  humans  at least 2
+}
+
+calendar Season {
+  zone    "Europe/Istanbul"
+  working "Tue-Sun 10:00-23:00"
+  freeze  "2027-03-01..2027-03-07"       # tech week: no cast changes
+}
+
+# Understudies: the same pattern as on-call rotations. Who plays Iris on
+# a given night is an exact question, answered by events.
+schedule IrisCover for role(Iris)
+  rotates [@selin, @deniz] every 1w starting "2027-03-09 19:00" in Season
+
+rule NoRecastInTechWeek on Performer {
+  require PlaysChanged.valid_at not in Season
+  because "No cast changes during tech week"
+}
+
+type Performance : Request {
+  date:      Time
+  house:     Integer                     # seats sold
+  lifecycle  scheduled -> half_hour -> act1 -> interval -> act2 -> act3 -> curtain
+  transition scheduled -> cancelled { by role(Producer) }
+}
+
+event Go     { performance: Performance  cue: Integer }     # stage manager's call
+event LineSpoken { performance: Performance  line: Integer  by: Performer }
+
+# A cue fires when its line is spoken: a reaction, recorded with the line
+# as its cause, so "why did the lights go out early in act 2?" has an
+# answer.
+type Cue : Component {
+  number:  Integer
+  after:   Integer                       # line number
+  kind:    enum { light, sound, fly }
+  transition standby -> fired on LineSpoken
+    where LineSpoken.line = self.after
+}
+
+clock StageTime for Performance {        # time the audience sees (semantics 1.5)
+  initially stopped
+  runs   on ActStarted
+  stops  on ActEnded
+}
+
+rule RunningTime on Performance {
+  require curtain within 2h30m on StageTime of act1
+  because "The show runs at most two and a half hours, without the interval"
+}
+
+process ShowNight v1 for Performance {
+  step half_hour_call  by role(StageManager)   moves scheduled -> half_hour
+  wait AllCastSignedIn match performance.id
+    within 30m else step call_understudy by role(StageManager)
+  step act1            by role(StageManager)   moves half_hour -> act1
+  step interval        by role(StageManager)   moves act1 -> interval
+  step act2            by role(StageManager)   moves interval -> act2
+  step act3            by role(StageManager)   moves act2 -> act3
+  step curtain         by role(StageManager)   moves act3 -> curtain
+  end curtain
+}

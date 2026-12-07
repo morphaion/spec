@@ -1,0 +1,223 @@
+# Semantics
+
+Version 0.1, draft. This document fixes what the model and the Morph language *mean* where [`model.md`](model.md) and [`language.md`](language.md) leave room for more than one reading. It answers the first technical review ([`reviews/2026-12-07-technical-review.md`](reviews/2026-12-07-technical-review.md)).
+
+Morphaion is not yet a formally verified model. It is a model designed to be verified. Each section below says what is defined, and the last section says which guarantee comes from which layer.
+
+## 1. Events: order, groups and replay
+
+### 1.1 Order
+
+State is a fold over events, and a fold needs an order. Events are ordered by the key
+
+```
+order(e) = ( v(e), causal rank of e, r(e), id(e) )
+```
+
+- **v(e)** is the valid time: when the fact was true in the world.
+- **Causal rank** puts every event after its causes. Causes form a directed acyclic graph; an event whose causes would create a cycle is rejected when it is recorded.
+- **r(e)** is the recorded time: when the system learned the fact.
+- **id(e)** breaks any remaining tie, so the order is total and the same history always replays to the same state.
+
+The state valid at *v*, as known at *r*, is
+
+```
+G(v, r) = fold( apply, G₀, sort_by(order, { e | v(e) ≤ v ∧ r(e) ≤ r }) )
+```
+
+Two constraints keep causality honest: a cause is recorded no later than its effect, r(cause) ≤ r(effect), and an event that reacts to another may not be valid before it, v(cause) ≤ v(effect).
+
+### 1.2 Conflicts at the same valid time
+
+If two events with the same valid time set the same attribute of the same entity to different values, and neither is a cause of the other, the order key still produces a result, but the model does not pretend it is meaningful. The pair is reported as a **conflict issue**, with both events, until an actor resolves it with a new event. Conflicts are never resolved silently by "last writer wins".
+
+### 1.3 Event groups
+
+An event group is applied entirely or not at all (axiom 4). All its events carry the same recorded time, and a query at any recorded time sees either the whole group or none of it. Within a group, events are ordered by the same key.
+
+### 1.4 Retroactive corrections
+
+A correction is an ordinary event with an earlier valid time, recorded later: "the payment was actually received on Monday, not Wednesday". Nothing is rewritten.
+
+- Every query with r ≥ r(correction) sees the corrected history; queries with an earlier r see what was known then. Both answers are exact.
+- Derived facts (statuses, issues, impact) are re-derived for the affected valid-time range.
+- **Actions are not undone automatically.** If an actor performed a lifecycle transition whose guard no longer holds under the corrected history, the transition stays recorded and an **invalidated-transition issue** is raised. What to do about it, compensate or accept, is a decision, made by a request.
+- `morph render --at v --as-known-at r` and a diff between two recorded times show exactly what a correction changed.
+
+### 1.5 Clocks
+
+A clock measures how long something has been going on, counting only the time it runs.
+
+- **State.** For one entity, a clock is *running* or *stopped* at each moment. Its `runs on`, `stops on` and `resets on` events decide which, taken in the event order of 1.1: at a moment τ, the clock is running if the last of its start or stop events at or before τ is a start. A clock that has had none of them is in its declared initial state.
+- **Elapsed time.** The elapsed time of clock *k* on entity *i* between moments *a* and *b* is the length of the moments in [*a*, *b*] where *k* runs, minus those before the last reset, and, if the clock names a calendar, counting only the moments inside it:
+  > elapsed(k, i, a, b) = | { τ ∈ [max(a, last_reset(k, i, b)), b] : running(k, i, τ) ∧ τ ∈ calendar(k) } |
+- **Deadlines.** `within d on k of x` holds if the condition becomes true before elapsed(k, i, x, ·) reaches *d*. While the clock is stopped, the deadline does not come nearer: a paused SLA is not violated, and the requirement stays *unknown* if it has neither held nor run out.
+- **Derived, not stored.** Elapsed time is a fold over events like any other state. A retroactive stop event (a whistle recorded late, a customer reply dated earlier) moves the deadline, and derived issues are re-derived for the affected range (1.4).
+- **Decidable.** Elapsed time is piecewise linear in time, and a deadline is the first moment it reaches a constant, so conditions on clocks stay inside linear arithmetic.
+- **Timers on clocks.** A process timer may run on a clock (`after 45m on GameClock`). Because a clock can stop forever, such a timer is not a guaranteed trigger: `morph check` accepts it as the only way out of a wait or window only if a wall-clock timer competes with it.
+
+## 2. Evaluation
+
+### 2.1 Three values for requirements
+
+A requirement on an instance is in one of three states, plus two for exceptions:
+
+| Status | Meaning |
+|---|---|
+| **Satisfied** | The condition holds and the evidence it asks for is recorded |
+| **Violated** | The condition is known not to hold |
+| **Unknown** | There is not enough information: no evidence yet, an adapter has not answered, a measurement is missing |
+| **Waived** | A valid waiver (a Decision with an approver and an expiry) applies to this instance |
+| **Defeated** | The requirement conflicts with another rule that prevails over it for this instance (section 2.4) |
+
+Unknown is not the same as violated. The model uses a closed world only for facts it derives from its own events ("no `Approved` event exists"); it uses an open world for what lies outside ("the test suite has not reported"). A rule that needs an outside verification stays unknown until it is answered.
+
+### 2.2 When a request is complete
+
+```prolog
+blocked(R, Q)   :- required_by(Q, R), completion_requirement(Q),
+                   not satisfied_with_evidence(Q, R), not valid_waiver(Q, R).
+can_complete(R) :- request(R), not blocked(R, _).
+```
+
+Only completion requirements block. Standing requirements raise issues; outcome requirements are evaluated after completion (section 5). Unknown blocks, because completion needs evidence (axiom 7).
+
+### 2.3 Derived facts: stratification and retraction
+
+Rules with negation and aggregation are not monotone, so a plain least fixed point does not describe them. Morph rules are evaluated under **stratified semantics**:
+
+- The rules are split into strata so that a rule may use the negation or an aggregate of a relation only if that relation is fully computed in a lower stratum. `morph check` rejects rule sets that cannot be stratified.
+- Each stratum is evaluated to its least fixed point in turn. The result is the unique *perfect model* of the program.
+- The domain is finite: values come from recorded events, declared constants and aggregates over finite sets. No rule invents new entities, so evaluation terminates.
+- **New information can retract derived facts.** An issue derived from a violated requirement disappears when the violation ends; an approval that arrives can unblock a request. Derived facts are kept up to date incrementally, with retraction (for example by delete-and-rederive or differential dataflow). A derived fact is not an event; only what someone does about it is recorded.
+
+### 2.4 Consistency of rules and precedence
+
+**What a conflict is.** Take the rules that apply to one type: those declared on it, on its supertypes, and on tags it can carry. Each rule *r* has a condition *when_r* and a requirement *require_r*. Split the fields they use in two: the **situation** *c*, every field that appears in some `when`, and the **rest** *s*. A group *G* of rules is a conflict when
+
+> there is a situation in which all of them apply, and in that situation no state meets all of them:
+> ∃c. ⋀_{r∈G} when_r(c) ∧ ¬∃s. ⋀_{r∈G} require_r(c, s)
+
+The retention example has no `when`; the group {retention ≥ 10y, retention ≤ 5y} has no state at all, so it is a conflict for every public body. A rule that only applies to critical services cannot conflict with one that only applies to internal ones, because no situation makes both apply.
+
+**How it is decided.** Conditions are linear arithmetic over integers and decimals, with enumerations and booleans. That fragment admits quantifier elimination, so the ∃∀ question is decidable and an SMT solver answers it. The solver sits behind the verification port, like every other checker.
+
+**Which rules are named.** For a conflict, the check reports a **minimal** unsatisfiable core: a set of rules that conflicts, and from which no rule can be removed without the conflict going away. A solver's core is reduced by deletion (drop one rule, check again), which is cheap because conflicting groups are small. A conflict may have more than one minimal core; each is reported.
+
+**What is not checked.** Rules that depend on a human judgement, an outside verifier, a temporal operator (`within`, `for`) or an aggregate are outside the fragment. They are listed as *not checked for consistency*, never as consistent.
+
+**Precedence.** A precedence is a strict partial order *prevails* over rules, built from, in this order:
+
+1. an explicit `prevails over` on a rule,
+2. **rank**: a higher rank prevails over a lower one,
+3. **specificity**, between rules of equal rank: *r₁* is more specific than *r₂* when its scope is a subtype or carries a narrower tag, or when its `when` implies *r₂*'s and not the other way round (decided by the same solver),
+4. **recency**, between rules of equal rank that neither is more specific: the rule whose current version was adopted later prevails.
+
+The first principle that orders two rules decides; later ones are not consulted. A precedence declares which of 2 to 4 it uses and in which order, since domains differ.
+
+**Resolving a conflict.** For a minimal core *G* and an instance *i* where all of *G* apply: if one rule of *G* is prevailed over by another rule of *G*, the weakest such rules are defeated for *i*, and the rest is checked again. If the remaining rules still conflict and nothing orders them, the conflict is unresolved. Because conflicts and precedence are computed from definitions, before any rule is applied to the state, *defeated* sits in a lower stratum than requirement status, and evaluation stays stratified (2.3).
+
+**Reporting.** A resolved conflict is reported with its resolution; the defeated rule shows as *defeated* on each instance it concerns. An unresolved conflict is an Issue whose causes are the rules of its core. Neither blocks `morph apply`: the model records what the rules say, including that they contradict.
+
+## 3. Consistency under concurrency
+
+Datalog decides what follows from a state. It does not decide which of two simultaneous changes may happen. Two purchase requests of 7,000 € and 6,000 € against a budget of 10,000 € each pass a check on the same state; together they overspend by 3,000 €. Morph therefore distinguishes two kinds of rule:
+
+| Kind | Written as | Checked | When violated |
+|---|---|---|---|
+| **Invariant** (preventive) | `invariant … { require … }` | At commit, atomically with the events that could break it | The event group is rejected; nothing is recorded |
+| **Rule** (detective) | `rule … { require … }` | After the fact, continuously | An issue is raised |
+
+How invariants are enforced:
+
+- An invariant names, through what it reads, its **consistency boundary**: the entities whose state it depends on.
+- Committing an event group that touches the boundary uses optimistic concurrency: the group carries the versions of the entities it read, and the store rejects it if any of them changed in between. The writer re-reads and retries.
+- Scarce resources (budget, stock, capacity) are taken by **reservation events** in the same group as the action that needs them (`BudgetReserved` with the approval). The invariant is written over reservations, so it is checked on one boundary, the cost center, not on every open request.
+- `morph check` warns when an invariant's boundary is large, because a wide boundary serializes much of the system.
+
+## 4. Process instances, results and lifecycles
+
+- A process runs **for** a subject: one type with a lifecycle, usually a request type (`process ReleaseTrain v1 for Release`), sometimes an issue (`for Incident`). Each run is a process instance bound to one subject instance and to the process version it started on. A process without `for` has no subject, and its `end` names are results of the instance only.
+- Steps change the subject only through events. A step that performs a lifecycle transition says so with `moves a -> b`; the transition is an event caused by the step's completion. Transitions can also happen by reaction (`transition a -> b on Event`), which the subject's type declares.
+- `end <state>` finishes the instance and moves the subject into that terminal state of its lifecycle, or leaves it there if it is already in it. From the `moves` clauses and the declared reactions, `morph check` knows in which states each `end` can be reached, and proves that the transition to the end state is allowed from each of them. A lifecycle's states are the states of its chain plus any state a `transition` introduces, so terminal alternatives such as `rolled_back` or `rejected` are declared with a transition.
+- If the subject reaches a terminal state some other way, for example a candidate withdraws while the process waits for an offer answer, the process instance ends with that state and its remaining branches are withdrawn.
+- The process instance and the subject have separate histories: the marking of the net (which steps are active) and the lifecycle state (where the request stands). An ended instance leaves no active steps.
+
+## 5. Outcomes and assumptions
+
+An outcome requirement measures the effect of a request after it is done (axiom 14). Its result says something about the assumptions the request rested on, but not everything: outside factors move measures too, and a missed target does not prove that the change was useless.
+
+An assumption is in one of four states:
+
+| State | When |
+|---|---|
+| **Untested** | No outcome window that tests it has closed yet |
+| **Supported** | The outcomes that test it were met |
+| **Contradicted** | An outcome that tests it was missed, the request said how the assumption would be tested (against a baseline or a control), and no confounder was recorded in the window |
+| **Inconclusive** | An outcome was missed but there was no comparison, or a confounder was recorded (an economic crisis, an outage, a competing change to the same measure) |
+
+- How an assumption is tested is part of the request: `assumes "…" tested against baseline`, or `tested against control(<group>)`.
+- A **confounder** is an observation, recorded as an event with its valid time and linked to the measure it affects. Anyone, including an agent, can propose one; it counts once approved.
+- Supported is not proof either. The model records that the evidence is consistent with the assumption, nothing more. It never asserts that one request caused a result.
+- A missed outcome is always an issue (a missed-outcome issue), whatever it means for the assumption.
+
+### 5.1 Differentials: competing assumptions
+
+Sometimes the question is not whether one assumption holds, but which of several does: which condition causes the symptoms, which change caused the outage. A differential is a group of candidate assumptions on one request.
+
+| Step | Recorded as | Effect |
+|---|---|---|
+| A candidate is named | the declaration, or a `CandidateAdded` event at run time | It is *open* |
+| A finding supports a candidate | a `Finding` event with `supports`, linked to the evidence (a lab result, a log) | Recorded; the candidate stays open. Support is not proof |
+| A finding rules a candidate out | a `Finding` event with `rules_out` | Once approved, the candidate is *ruled out* |
+| An authorized actor chooses a candidate | a `CandidateChosen` decision, with the findings as causes | The candidate is *chosen*. In an **exclusive** differential, every other candidate becomes *rejected*, with the decision as cause |
+
+- **Exclusive or not.** In an exclusive differential at most one candidate explains the case (one diagnosis for the symptoms). A non-exclusive one allows several (two conditions at once, several contributing causes of an incident); each is chosen or ruled out on its own.
+- **Exhausted.** When no candidate is chosen and none is open, the differential is exhausted: a missing-knowledge Issue that asks for a new candidate.
+- **Findings are like confounders.** Anyone, including an agent, can record a finding; a finding that rules something out counts once it is approved. Agent findings stay proposed (axiom 12).
+- **Chosen is not proven.** Choosing records a decision and its grounds, as *supported* does for a single assumption. A choice can be revised: a later `CandidateChosen` supersedes the earlier one, and both stay in history.
+- **Outcomes still apply.** A treatment or fix that rests on the chosen candidate names it in `assumes`; when its outcome is missed, the chosen candidate moves as in section 5, and the differential reopens with the remaining candidates.
+
+### 5.2 Beliefs and assertions
+
+A fact in the model is what the organization holds true: approved knowledge, recorded events, a chosen candidate. A belief is what one actor holds true. The two are kept apart, because actors can be wrong, can hold views nobody else has seen, and can say things they do not believe.
+
+| Recorded as | Meaning |
+|---|---|
+| `BeliefStated` (holder, statement, degree, grounds) | The holder holds the statement to the given degree. Recorded by the holder, or by another actor as an attribution (`attributed by`), which names who claims to know it |
+| `Asserted` (actor, statement) | The actor stated it: in a meeting, a report, a paper, a scene. An assertion says nothing about belief |
+
+- **Degrees.** *certain*, *likely*, *suspected*, *doubtful*, *disbelieved*: an ordered scale, not a probability. A probability, where one is needed, comes from an adapter as a metric (GAP-H1 in the health case stays open).
+- **Current belief.** The holder's belief about a statement at time *t* is the latest `BeliefStated` for that pair at or before *t*, in the event order of 1.1. A retroactive attribution ("she suspected it since Monday") is an ordinary late event.
+- **Mistaken.** A belief is *mistaken* at *t* when its holder is *certain* or *likely* of a statement the model holds false at *t*, or disbelieves one it holds true. This is relative to what the model holds, never to an outside truth: when the model's own view changes, which beliefs count as mistaken changes with it.
+- **Insincere.** An assertion is *insincere* when its actor, at its valid time, is recorded as *doubtful* of the statement or *disbelieving* it. Only recorded beliefs count: an assertion with no belief recorded behind it is simply an assertion.
+- **Grounds.** A belief may name what it rests on (findings, events, other beliefs). When a ground is ruled out or retracted, the belief is flagged for review, as evidence that relied on a changed rule is (`needs_review`, model 7). It is not changed: only its holder changes it.
+- **Visibility.** A belief is visible to its holder and, by default, to nobody else. `visible to` widens it. Attributions follow the visibility of the attributing event. Reading another actor's beliefs is recorded like any restricted read (axiom 8).
+- **Agents.** An agent's working assumptions are recorded as its beliefs. They never count as the organization's knowledge on their own: turning one into knowledge is a `KnowledgeProposed` event that an authorized actor approves (axiom 12). So the record shows both what the agent assumed while it worked and what the organization accepted.
+- **No nested reasoning.** "The inspector believes that Petra believes …" can be recorded as a statement about a belief, but the model does not reason over it. Beliefs are a relation indexed by holder and time, evaluated in stratified Datalog like any other.
+
+## 6. Which guarantee comes from where
+
+Each layer gives its own guarantees. A guarantee in one layer does not carry over to another.
+
+| Layer | Guarantee | Why it holds | What it does not cover |
+|---|---|---|---|
+| Expressions | Every expression terminates | No recursion, no user-defined functions; built-ins are total | Calls to outside adapters |
+| Arithmetic | Conditions are decidable | Linear arithmetic over integers and decimals (a divisor is always a constant); decided by SMT | Multiplication of two variables, which the language does not allow |
+| Derivations | A unique result, reached in finite time | Stratified Datalog over a finite domain; aggregates only over lower strata | How fast it is on large models |
+| Rules | Every conflict among checkable rules is found and named by a minimal core; a resolved one names its winner (2.4) | Decidable fragment, quantifier elimination, deletion-based core minimization | Rules outside the fragment (judgement, temporal, aggregates), which are listed as not checked |
+| Clocks | A deadline on a stopped clock never passes; a late stop moves it | Elapsed time is a fold over ordered events, piecewise linear (1.5) | A clock that never runs again; timers on it need a wall-clock competitor |
+| Beliefs | Every belief has one holder, one degree at each moment, and its grounds; mistaken and insincere are derived, never asserted | Beliefs are events folded per holder (5.2) | Whether a recorded belief is what the holder really thought; nested beliefs |
+| Requirements | Each has exactly one status (2.1) | Three-valued evaluation, open world for outside facts | Whether an outside verifier tells the truth |
+| Processes | Soundness: every instance can end, nothing is left running | Constructs map to block-structured workflow nets, for which soundness is decidable; `first`, `collect` and `for each` are bounded | Termination of sub-processes that call each other: the call graph must be acyclic, or `morph check` rejects it |
+| Reactions | No endless chain of reactions | The reaction graph (event type → transition → event type) must be acyclic | Reactions to events from outside, which arrive at their own pace |
+| Adapters | A call always resolves | Every `invoke` has a timeout; a timeout counts as failure and triggers compensation; outside events are applied once by ID | What the outside system did before it failed |
+| Concurrency | Invariants are never broken by committed groups | Optimistic concurrency on the invariant's boundary (section 3) | Detective rules, which may be broken and then report it |
+| History | Any past state can be rebuilt exactly, as known at any moment | Immutable events, total order, bitemporal fold (section 1) | Personal data that was erased; the facts remain, the content does not |
+| Evolution | The past is judged by the rules of its time | Events carry their epoch; policies and types are versioned | Changes to the kernel, which need a new epoch and a translation |
+
+## 7. Open points
+
+- **Performance.** None of the guarantees above says anything about speed. Incremental evaluation and the size of invariant boundaries need measurement on real models.
+- **Soundness beyond block structure.** If the language ever allows arbitrary jumps between steps, soundness becomes much harder to decide. The current constructs avoid that on purpose.
+- **Causal evidence for outcomes.** The four assumption states are deliberately modest. Stronger causal claims (experiments, difference-in-differences) would need their own, explicit rules.

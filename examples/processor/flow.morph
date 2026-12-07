@@ -1,0 +1,98 @@
+# Case 9, part 2. From specification to silicon, and errata after it.
+
+module pebble
+
+type DesignChange : Request {
+  blocks:    Block
+  lifecycle  proposed -> approved -> implemented -> verified -> merged
+}
+
+type TapeOut : Request {
+  core:      Core
+  lifecycle  planned -> frozen -> sent -> silicon_back -> qualified
+}
+
+type Erratum : Issue {
+  found_in:   enum { simulation, emulation, silicon }
+  workaround: Text
+}
+
+board ChangeControl {
+  members [@arch-lead, @verif-lead, @physical-lead, agent(LintBot)]
+  quorum  3
+  humans  at least 3
+  agents  advisory
+}
+
+calendar TapeOutFreeze {
+  zone   "Europe/Berlin"
+  freeze "2027-05-01..2027-06-15"
+}
+
+rule NoRtlChangeInFreeze on DesignChange {
+  require status.entered_at(approved) not in TapeOutFreeze
+       or approvals(ChangeControl) >= 3
+  because "During the freeze only board-approved fixes go in"
+}
+
+process ChangeFlow v1 for DesignChange {
+  step propose    by role(Designer)
+  step review     by ChangeControl                moves proposed -> approved
+  step implement  by role(Designer)               moves approved -> implemented
+  parallel {
+    step regress  by agent(Regression)            satisfies ISA_ADD, ISA_LW
+    step formal   by agent(FormalTool)            satisfies NoDataHazard
+    step timing   by agent(StaticTiming)          satisfies TimingClosure
+  } join all
+  step verify     by role(VerificationEngineer)   moves implemented -> verified
+  step merge      by role(Designer)               moves verified -> merged
+  end merged
+}
+
+process TapeOutFlow v1 for TapeOut {
+  step freeze     by role(ProjectLead)            requires TimingClosure, AreaBudget,
+                                                           CoverageForSignOff
+                                                  moves planned -> frozen
+  step send       by role(ProjectLead)            moves frozen -> sent irreversible
+  wait SiliconArrived match tapeout.id
+    within 120d else step chase_foundry by role(ProjectLead)
+  step bring_up   by role(ValidationEngineer)     moves sent -> silicon_back
+  step qualify    by role(QualityLead)            moves silicon_back -> qualified
+  end qualified
+}
+
+# A request that changes the design names what it expects of silicon:
+request CHG-212 "Shorten the multiply path" {
+  affects  execute
+  must     TimingClosure, ISA_ADD
+  expects  worst_slack_ps >= 20 ps within 30d of done
+  assumes  "The multiplier, not the forwarding mux, sets the critical path"
+             tested against baseline
+  owner    @arch-lead
+}
+
+# A silicon bug is an erratum: an observed Issue. Its root cause is a
+# non-exclusive differential (semantics 5.1), its fix is a design change
+# for the next tape-out, and its workaround for shipped chips is a
+# waiver of the broken requirement with an expiry at the next stepping.
+differential ErratumCause for Erratum {
+  candidates  "RTL bug", "Timing marginal at corner", "Test program bug"
+  chosen by   role(ArchitectLead)
+}
+
+# GAP-P2: variants. Pebble ships as pebble-s (no FPU, 4 kB caches) and
+# pebble-f (FPU, 16 kB caches). Requirements, area budgets and evidence
+# differ per variant, while most of the design is shared. Types,
+# versions and tags do not say "this block exists only in variants with
+# fpu = true", nor compute each variant's area. Wanted:
+#
+#   variants Core {
+#     feature fpu:      Boolean
+#     feature cache_kb: enum { 4, 16 }
+#     product pebble_s { fpu = false  cache_kb = 4 }
+#     product pebble_f { fpu = true   cache_kb = 16 }
+#   }
+#   extend fpu { present when fpu }
+#
+# Product lines in software, configurable machines and insurance
+# products have the same shape.

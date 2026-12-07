@@ -1,0 +1,100 @@
+# Case 6, part 2. From symptoms to diagnosis to treatment and its outcome.
+
+module ward
+
+type Encounter : Request {
+  patient:   Patient
+  attending: Clinician
+  lifecycle  admitted -> diagnosed -> treated -> discharged
+}
+
+# A diagnosis is knowledge about one patient, held with a confidence.
+# Until a test confirms it, it is an assumption (model 4.3).
+
+type Diagnosis : Knowledge {
+  patient:   Patient
+  condition: enum { type2_diabetes, ckd, heart_failure, anaemia }
+  by:        Clinician
+}
+
+# The candidates for what causes the symptoms (GAP-H3, resolved;
+# semantics 5.1). Lab results and imaging are recorded as findings that
+# support a candidate or rule it out; the attending physician chooses.
+
+differential Cause for Encounter {
+  candidates  "Heart failure", "Anaemia", "Chronic kidney disease"
+  exclusive
+  chosen by   role(AttendingPhysician)
+}
+
+# GAP-H1: clinicians reason with likelihoods ("pre-test probability 30%,
+# positive test, now 80%"). Assumption states are discrete (untested,
+# supported, contradicted, inconclusive). A probability on knowledge
+# would need a new, explicitly non-decidable layer, or stay outside as a
+# metric from a decision-support adapter.
+
+event ConsentGiven   { patient: Patient  for: Text }
+event ConsentRevoked { patient: Patient  for: Text }
+
+derive consents(p: Patient, purpose: Text) {
+  ConsentGiven(p, purpose) and not later ConsentRevoked(p, purpose)
+}
+
+rule TreatWithConsent on TreatmentPlan {
+  rank    safety
+  require consents(patient, "treatment")
+  because "No treatment without the patient's consent"
+}
+
+type TreatmentPlan : Request {
+  patient:   Patient
+  diagnosis: Diagnosis
+}
+
+request PLAN-1042 "Start metformin" {
+  affects  patient(@p-1042)
+  must     consents(@p-1042, "treatment"), MetforminRenalLimit
+  expects  hba1c < 7% within 90d of done
+  assumes  "The raised HbA1c is type 2 diabetes, not a lab artefact"
+             tested against baseline
+  owner    @dr-aydin
+}
+
+# If HbA1c is still high after 90 days, the outcome is missed: an Issue
+# opens, and the assumption becomes contradicted only if no confounder
+# was recorded (the patient stopped taking the drug, an infection raised
+# the value). Semantics 5. Fits without change.
+
+process DiagnosticWorkup v1 for Encounter {
+  step triage     by role(Nurse)
+  parallel {
+    step labs     by agent(LabOrders)
+    step history  by role(Clinician)
+  } join all
+  first {
+    wait LabResult match encounter.patient -> step assess by role(Clinician)
+    after 6h                               -> step escalate by role(AttendingPhysician)
+  }
+  choose {
+    when assess.urgent -> step icu_referral by role(AttendingPhysician)
+                           moves admitted -> discharged
+    otherwise          -> step diagnose by role(Clinician)
+                           records CandidateChosen
+                           moves admitted -> diagnosed
+  }
+}
+
+board TumourBoard {
+  members [@oncologist, @radiologist, @surgeon, @pathologist, agent(Imaging)]
+  quorum  4
+  humans  at least 4
+  agents  advisory
+}
+
+# A deviation from a guideline is a waiver: one patient, one rule, a
+# reason, an approver, an expiry (model 6.3). It is reported as waived,
+# never as satisfied, so audits see every exception.
+#
+# GAP-H4: a deviation is often justified by the patient's own choice
+# ("declines statins"). The waiver needs the patient, not a role, as a
+# possible approver, and consent events as its evidence.

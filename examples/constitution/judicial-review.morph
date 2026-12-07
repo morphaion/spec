@@ -1,0 +1,58 @@
+# Case 5, part 4. The constitutional court.
+
+module valdoria
+
+type ReviewPetition : Request {
+  norm:       Norm
+  against:    Norm                       # the constitutional norm invoked
+  petitioner: Actor
+  lifecycle   filed -> admitted -> decided
+  transition  filed -> inadmissible { by ConstitutionalCourt }
+}
+
+type Ruling : Decision {
+  petition:  ReviewPetition
+  holding:   enum { upheld, annulled, annulled_partly }
+  effect:    enum { ex_nunc, ex_tunc, deferred }
+  effective: Date
+  # `references` earlier rulings: precedent is a relation, not a new concept.
+}
+
+rule WhoMayPetition on ReviewPetition {
+  require petitioner is role(President)
+       or count(petitioner.members) >= 60 of Parliament
+       or petitioner is Court
+  because "The president, a fifth of parliament or any court may petition"
+}
+
+rule AnnulmentMajority on Ruling {
+  when    holding in { annulled, annulled_partly }
+  require votes(ConstitutionalCourt, yes) >= 6
+  because "A norm is annulled by six of nine judges"
+}
+
+process JudicialReview v1 for ReviewPetition {
+  step admit    by ConstitutionalCourt   requires WhoMayPetition
+                                         moves filed -> admitted
+  step hearing  by ConstitutionalCourt
+  step decide   by ConstitutionalCourt   records Ruling
+                                         moves admitted -> decided
+  end decided
+}
+
+# A ruling's effect on the norm:
+#
+# - ex nunc:  the norm leaves force from `effective`. Fits: a lifecycle
+#   transition with a valid time.
+# - deferred: the same, with `effective` in the future, so parliament can
+#   legislate first. Fits.
+# - ex tunc:  the norm is void from the start. Acts done under it stay
+#   recorded, but lose their legal ground. GAP-C5: definitions have no
+#   valid time of their own; the model judges the past by the rules in
+#   force *as recorded*, and cannot say "as we now know, this rule never
+#   held". The issue kind `invalidated transition` (model 4.6) is the right
+#   result; what is missing is a retroactive change to a definition.
+#
+# GAP-C4 (also seen here): an act by an actor without competence. In law
+# it happens and is later declared void; axiom 8 rejects it outright, so
+# a void act cannot even be recorded and challenged.

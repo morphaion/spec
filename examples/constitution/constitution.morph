@@ -1,0 +1,63 @@
+# Case 5: a constitution, part 1 of 5. The state and its organs.
+#
+# Valdoria is a fictional parliamentary republic. No real constitution is
+# modelled; numbers and rules are invented to stress the model. Files:
+#
+#   constitution.morph    organs, offices, the normative hierarchy
+#   rights.morph          fundamental rights and two ordinary laws
+#   legislation.morph     how a bill becomes a law
+#   judicial-review.morph the constitutional court
+#   amendments.morph      changing the constitution, and its limits
+#
+# GAP-C1 … GAP-C6 mark what cannot be said yet; see README.md.
+
+module valdoria
+
+type Citizen : Actor {
+  name:        Text    personal
+  nationality: enum { valdorian, foreign }
+  born:        Date
+}
+
+type Member : Actor { }                 # a member of parliament
+
+board Parliament {
+  members  300 of Member                # seats, filled by elections
+  quorum   151                          # a sitting needs a majority of seats
+  humans   at least 300
+  agents   none
+}
+
+type Office : Component {
+  holder: Actor
+  lifecycle vacant -> held -> vacant
+}
+
+type Court : Actor { }
+
+board ConstitutionalCourt {
+  members  9 of Judge
+  quorum   7
+  agents   none
+}
+
+type Judge : Actor { }
+
+# The normative hierarchy. Each norm is Knowledge of the rule kind with a
+# source; its `rank` in LegalOrder says which norm prevails in a conflict.
+
+type Norm : Knowledge {
+  enacted:    Date        # the date in the official gazette
+  in_force:   Date        # GAP-C5: the valid time of the norm itself
+  lifecycle   proposed -> in_force -> repealed
+  transition  in_force -> annulled by ConstitutionalCourt
+}
+
+# Precedence between conflicting norms (GAP-C1, resolved; model 6.4):
+# lex superior, then lex specialis, then lex posterior.
+
+precedence LegalOrder {
+  ranks  constitution > statute > regulation
+  then   specific
+  then   later
+}

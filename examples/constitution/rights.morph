@@ -1,0 +1,76 @@
+# Case 5, part 2. Fundamental rights, and ordinary laws that test them.
+
+module valdoria
+
+# A right is a standing requirement of constitutional rank. Most rights
+# cannot be checked by a machine: they are reported as judgement, with
+# the court as owner, like ISO 27001 clause 6.1.2 in examples/iso27001.
+
+rule Article12_Expression on Citizen {
+  rank    constitution
+  require judgement by ConstitutionalCourt
+  because "Everyone may express opinions; limits need a law and must be proportionate"
+}
+
+rule Article15_PrivateLife on Citizen {
+  rank    constitution
+  require judgement by ConstitutionalCourt
+  because "Personal data is processed only on the basis of a law"
+}
+
+# Two statutes that contradict each other directly. Each is reasonable
+# alone; together no retention period satisfies both.
+
+type PublicBody : Component { }
+
+rule ArchivesAct_s4 on PublicBody {
+  rank    statute
+  require personal_data.retention >= 10y
+  because "Public records are kept for at least ten years"
+}
+
+rule DataProtectionAct_s9 on PublicBody {
+  rank    statute
+  require personal_data.retention <= 5y
+  because "Personal data in public bodies is deleted after five years at most"
+}
+
+# morph check finds the pair unsatisfiable for every PublicBody and names
+# both rules as its minimal core (GAP-C2, resolved; semantics 2.4). Both
+# are statutes and neither is more specific, so LegalOrder falls back to
+# `later`. Adoption order is the recorded version for now; the valid time
+# of a norm (`in force` from a date) is GAP-C5.
+
+# An indirect conflict across four statutes. No two of them contradict;
+# for one group of people the four together demand the impossible.
+
+type Profession : Concept { }
+
+rule CivilServiceAct_s2 on Citizen {
+  rank    statute
+  when    employer is PublicBody
+  require holds(Certificate_X)
+  because "Every public employee holds certificate X"
+}
+
+derive public_employee(c: Citizen) {                # HealthAct_s7
+  works_as(c, Nurse) and employer(c) is PublicBody
+}
+
+invariant CertificateAct_s3 on Certificate_X {
+  require holder.nationality = valdorian
+  because "Certificate X is issued only to citizens"
+}
+
+rule HealthAct_s11 on Citizen {
+  rank    statute
+  permit  works_as(Nurse) when nationality = foreign
+  because "Foreign nurses may work in public hospitals"
+}
+
+# GAP-C3: `permit` does not exist. A permission in law is a norm, not a
+# role grant (axiom 8 only knows who may perform a transition). Wanted:
+# obligation, prohibition and permission on actions, so that check can
+# derive "a foreign nurse employed by a public body must hold X and can
+# never be issued X" as an impossible obligation, with the four rules as
+# its causes.

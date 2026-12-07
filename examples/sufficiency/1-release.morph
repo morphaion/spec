@@ -18,6 +18,7 @@ type Release : Request {
   service: Service
   version: Text
   lifecycle planned -> approved -> rolling_out -> done
+  transition rolling_out -> rolled_back { by agent(Deployer) }
   rollout: lifecycle staged -> canary -> partial -> full
 }
 
@@ -25,6 +26,7 @@ event BuildSucceeded  { release: Release }
 event DeployStarted   { release: Release  share: Percent }
 event MetricBreached  { service: Service  measure: Text }
 event RolledBack      { release: Release }
+event HealthConfirmed { service: Service }   # recorded when HealthyService is satisfied with evidence
 
 metric error_rate on Service from port(Monitoring)
   query "rate(http_errors[5m]) / rate(http_requests[5m])" unit % every 1m
@@ -53,10 +55,15 @@ rule NoDeployInFreeze on Release {
   because "No releases in freeze periods, unless the CTO accepts the risk"
 }
 
-process ReleaseTrain v1 {
+# The absence of a breach is not health: before each widening, the
+# service must be confirmed healthy. Missing metrics count as unknown,
+# so the rollout stops instead of going on blind.
+process ReleaseTrain v1 for Release {
   step build    by agent(CI)              records BuildSucceeded
   step approve  by role(ReleaseManager)   requires build.done
+                                          moves planned -> approved
   step canary   by agent(Deployer)        records DeployStarted
+                                          moves approved -> rolling_out
 
   first {
     wait MetricBreached match release.service -> {
@@ -64,18 +71,28 @@ process ReleaseTrain v1 {
       end rolled_back
     }
     after 30m -> {
+      wait HealthConfirmed match release.service within 15m else {
+        step rollback_no_data by agent(Deployer) records RolledBack
+        end rolled_back
+      }
       step widen by agent(Deployer) records DeployStarted
       first {
         wait MetricBreached match release.service -> {
           step rollback_partial by agent(Deployer) records RolledBack
           end rolled_back
         }
-        after 2h -> step complete by agent(Deployer) records DeployStarted
+        after 2h -> {
+          wait HealthConfirmed match release.service within 15m else {
+            step rollback_late by agent(Deployer) records RolledBack
+            end rolled_back
+          }
+          step complete by agent(Deployer) records DeployStarted
+        }
       }
     }
   }
 
-  end released
+  end done
 
   on failure compensate {
     step restore_previous by agent(Deployer)
@@ -87,6 +104,7 @@ request REL-212 "Payment service 4.8: faster card authorization" {
   must     tests.pass, contract.unchanged("api/v1"), HealthyService
   expects  auth_latency_p99 <= 80% of baseline(auth_latency_p99) within 14d of done
   assumes  "Most authorization latency comes from the fraud score call"
+             tested against baseline
   owner    agent(Coder)
   reviewer @ayse
 }

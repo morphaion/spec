@@ -1,0 +1,83 @@
+# Case 10, part 2. Review, revision and the paper's drift from the model.
+
+module whitepaper
+
+# The technical review of 2026-12-07, as a review: findings are Issues
+# on the paper, each resolved by a revision request. Priorities and
+# resolutions as recorded in docs/reviews/2026-12-07-technical-review.md.
+
+type Finding : Issue {
+  priority: enum { P0, P1, P2 }
+  against:  Claim
+}
+
+type Revision : Request {
+  paper:    Paper
+  resolves: Finding
+  lifecycle proposed -> written -> accepted
+}
+
+# Six P0 findings, all resolved in semantics.md:
+#   outcome and causality        → assumption states, axiom 14
+#   event order and replay       → total order, axiom 17
+#   axioms vs Datalog            → blocked, unknown, waived
+#   fixed point, decidability    → stratified semantics
+#   concurrency                  → invariants, axiom 18
+#   process results, lifecycles  → `for`, `moves`, `end`
+# Three planned (P1 parser and tests, P1 second round, P2 ISO checker).
+
+# The review's scores are measurements of the paper, before and after
+# the revisions, on a subjective scale of 10. Each is an event with the
+# reviewer as actor, so "who scored what, when" is recorded.
+event Score {
+  paper:     Paper
+  by:        Reviewer
+  dimension: enum { vision, primitive_design, ontological_consistency,
+                    mathematical_maturity, extensibility, originality,
+                    documentation, research_potential }
+  value:     Decimal
+}
+#   ontological_consistency   6   → 7.5
+#   mathematical_maturity     5   → 6.5
+#   originality               8   → 8.5
+#   documentation             8   → 9
+#   the other four unchanged at 9
+
+request REV-Semantics "Semantics before features" {
+  affects  section("Appendix A"), section("Appendix B")
+  expects  avg(s.value for s in Score where s.dimension = mathematical_maturity) >= 6.5
+           within 1d of done
+  assumes  "Fixing the meaning of existing constructs raises mathematical maturity"
+             tested against baseline
+}
+# Met in the review itself (5 → 6.5). A single subjective reviewer: the
+# assumption is supported, nothing more.
+
+# The paper and the model must say the same thing (CLAUDE.md: one source
+# of truth; whitepaper.md is regenerated from the Claude Doc). That is a
+# standing rule, and today it is violated:
+rule PaperMatchesModel on Paper {
+  require every(s for s in model.requirement_statuses
+                where mentioned_in(s, section("Appendix A")))
+  because "Every requirement status in model.md 4.5 appears in the white paper"
+}
+# model.md 4.5 has five statuses since 2026-12-07 (defeated was added
+# with C1 and C2); Appendix A of the white paper lists satisfied,
+# violated, unknown and waived. The rule raises an Issue now: the model
+# found a real drift in its own paper.
+#
+# GAP-A3: `mentioned_in` is not something Morph can compute. A section is
+# text; the model can version it but cannot read it. Wanted: a link from
+# each claim and each definition to the passages that state it, kept by
+# events (a `states` relation from a passage to a claim), so that a
+# changed definition flags the passages that state it, as
+# `needs_review` flags requirements.
+#
+# The authors' own confidence (GAP-A2, resolved with GAP-T2; semantics
+# 5.2). The paper asserts C0; section 7 says it "does not yet prove" it.
+# Both are recorded, and they do not contradict each other:
+#
+#   Asserted     @ismail: C0_ThreePrimitives      (abstract, version 0.1)
+#   BeliefStated @ismail: C0_ThreePrimitives likely, grounds: cases 1-10
+#
+# The assertion is not insincere: the belief is likely, not doubtful.

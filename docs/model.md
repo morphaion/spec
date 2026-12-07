@@ -48,7 +48,7 @@ type Event struct {
 
 - An entity's attributes are **not stored**. They are derived from its events.
 - Relations are created and ended by events, so every relation has a validity interval.
-- Events are the only immutable record. Everything else is computed from them.
+- Events are the only immutable record. Everything else is computed from them, in a fixed order: valid time, then causes before effects, then recorded time, then ID. The exact rules for order, event groups, conflicts and retroactive corrections are in [`semantics.md`](semantics.md).
 - **Personal data is the one exception to permanence.** It is not stored in event payloads but referenced from them, so it can be erased without rewriting history (see 4.13).
 
 ### Meta layer
@@ -108,8 +108,10 @@ The thing that is worked on or changes: a service, module, process, activity, ro
 Meaning and justification. Subtypes: **Concept** (glossary), **Rule** (business constraint), **Decision** (with options and rationale).
 
 - Every piece of knowledge has a **source** (regulation, expert, document, agent inference, observation) and a **confidence**: *proposed* → *approved* → *retired*.
-- An **assumption** is knowledge that has not been approved. A request may name the assumptions it rests on; the request's expected outcome then confirms or refutes them (see 4.5).
+- An **assumption** is knowledge that has not been approved. A request may name the assumptions it rests on, and how they will be tested (against a baseline or a control). The request's outcomes then move each assumption from *untested* to *supported*, *contradicted* or *inconclusive* (see 4.5 and [`semantics.md`](semantics.md), section 5).
 - Relations: `derived_from`, `applies_to → Component`, `justifies`, `contradicts`, `corresponds_to → Concept` (how a term of one module relates to a term of another: same, narrower, broader, overlapping or different)
+- **Differentials.** Several assumptions can compete to explain one thing: candidate diagnoses for a patient's symptoms, candidate root causes of an incident. A *differential* groups them on a request. Findings support a candidate or rule it out; an authorized actor chooses one. In an *exclusive* differential, at most one candidate is the explanation, so choosing one contradicts the others. When every candidate is ruled out, the differential is *exhausted*: an Issue of the missing-knowledge kind. See [`semantics.md`](semantics.md), section 5.1.
+- **Beliefs.** Knowledge says what the organization holds true. A *belief* says what one actor holds true: a person, an agent, a board. It has a holder, a statement (a claim, an assumption or a candidate of a differential), a degree (*certain*, *likely*, *suspected*, *doubtful* or *disbelieved*) and the grounds it rests on. Beliefs are events, so what someone believed at any moment, and why, has an exact answer. A belief can be wrong, unseen by others, or at odds with what its holder says: an *assertion* (what an actor states) and a belief (what it holds) are recorded apart. An agent's working assumptions are its beliefs; they become the organization's knowledge only by being proposed and approved (axiom 12). See [`semantics.md`](semantics.md), section 5.2.
 - Every Rule becomes executable through one or more standing Requirements.
 
 ### 4.4 Request
@@ -125,10 +127,18 @@ The intent to bring the system into a certain state.
 
 ### 4.5 Requirement
 
-A verifiable condition on the state.
+A verifiable condition on the state. Three subtypes:
 
-- **Scope:** bound to a request (completion criterion) or **standing** (an invariant on components, the executable form of a Rule).
-- **Kind: completion or outcome.** A completion requirement is checked before a request can be done and blocks it until satisfied. An **outcome** requirement measures the effect in the world after the request is done, within a stated window ("manual payment work below 20 hours a week within 90 days"). It never blocks completion. When it is missed, an Issue appears and the assumptions the request rested on are refuted; when it is met, they are confirmed. A goal is a request whose requirements are all outcomes.
+| Subtype | Asks | When | Effect |
+|---|---|---|---|
+| **Completion** | Was the work done right? | Before a request can be done | Blocks completion until satisfied with evidence or waived |
+| **Standing** | Is this always true? | Continuously | Raises an Issue while violated; as an *invariant*, rejects changes that would break it (see below) |
+| **Outcome** | Was it the right work, did it have the intended effect? | After a request is done, within a window | Never blocks; a miss raises an Issue and bears on the request's assumptions |
+
+- **Status.** For each instance a requirement is *satisfied*, *violated*, *unknown* (not enough information, for example no evidence yet), *waived* or *defeated* (a conflicting rule prevails over it, see 6.4). Unknown is not violated. See [`semantics.md`](semantics.md), section 2.
+- **Invariants and rules.** A standing requirement is either detective, checked after the fact and reported as an Issue, or preventive, an invariant checked atomically when events are committed, so that two simultaneous approvals cannot together overspend a budget. See [`semantics.md`](semantics.md), section 3.
+- **Outcomes and assumptions.** An outcome such as "manual payment work below 20 hours a week within 90 days" tests the assumptions its request rests on. A met outcome makes them *supported*. A missed one makes them *contradicted* only when the request said how they would be tested and no confounder (an outside factor that moved the same measure) was recorded; otherwise *inconclusive*.
+- **Goals** take two forms: a time-bound goal is a request whose requirements are all outcomes ("churn below 5% by the end of Q2"); a lasting goal is a standing requirement ("churn below 5% every quarter").
 - **Attribution is not claimed.** Several requests can serve one goal and outside factors move metrics too. The model records what was expected, when it was measured and what was found; it does not assert that one request caused the result.
 - **Template and instance:** a Request type carries requirement templates, completion and outcome alike, that are verified per instance. Quality of hire, for example, is an outcome template on the application type.
 - **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
@@ -146,7 +156,7 @@ A gap between what is expected and what is.
 
 - **Derived:** the state violates a requirement. Not stored; it exists while the violation holds.
 - **Observed:** reported by an actor before any rule covers it (a bug report, a complaint, a metric anomaly, a regulatory change).
-- Kinds: deviation, missing knowledge (an open question), conflict (two requests affect the same component, two rules contradict), risk, **missed outcome** (a request was done but did not have its intended effect).
+- Kinds: deviation, missing knowledge (an open question), conflict (two requests affect the same component, two or more rules cannot hold together and no precedence resolves it (6.4), two events set the same value at the same valid time), risk, **missed outcome** (a request was done but did not have its intended effect), **invalidated transition** (a retroactive correction removed the ground a past action stood on).
 - Resolved observed issues produce new Knowledge and Requirements. This is how the system learns.
 
 ### 4.7 Event
@@ -161,6 +171,7 @@ The only thing that changes state. Kinds: creation, change, lifecycle transition
 Part of a type definition: allowed states and transitions.
 
 - Every entity type has one: Request, Component, Knowledge, Issue.
+- A process runs **for** one type with a lifecycle, usually a request type. Its steps declare the transitions they perform, and its end results are terminal states of that lifecycle, so where a process ended and where its subject stands always agree.
 - Request core: Draft → Ready → In progress → Verifying → Done, and from any state Revise, On hold or Cancelled. Customizable sub-flows live inside these states.
 - Transitions are event types, guarded by requirements, permitted to roles.
 - Time-triggered transitions: escalation when an SLA is breached, suspension after inactivity.
@@ -169,6 +180,7 @@ Part of a type definition: allowed states and transitions.
 
 - **Bitemporal:** valid time (when it was true) and recorded time (when it was learned).
 - **Calendars** (working hours, holidays, freeze periods, a time zone) are declared and named. Durations can be counted in a calendar ("within 2 days in business days"), and conditions can ask whether a moment falls in a calendar ("not during a release freeze").
+- **Clocks** measure time that runs only while something is going on: playing time that stops on every whistle, an SLA that pauses while waiting for the customer. A clock belongs to one entity, starts, stops and resets on events, and may count only the time inside a calendar. Durations can be counted on a clock as on a calendar ("within 4 hours on the response clock"). A clock is derived from events, never stored. See [`semantics.md`](semantics.md), section 1.5.
 - **Schedules** say who holds a role when: a rotation, a start, an interval, and overrides recorded as events.
 - Periodic triggers create requests at fixed times.
 
@@ -282,9 +294,11 @@ Everything in Morphaion can change over time, including its own axioms. They com
 11. (P) A violated standing requirement is an Issue.
 12. (P) Knowledge produced by an agent stays *proposed* until an authorized actor approves it.
 13. (P) An assignment beyond an actor's capacity is an Issue.
-14. (P) An outcome requirement never blocks completion. It is evaluated in its window after the request is done; a missed outcome is an Issue and refutes the assumptions the request rested on.
+14. (P) An outcome requirement never blocks completion. It is evaluated in its window after the request is done; a missed outcome is an Issue. It contradicts an assumption only when the request named how the assumption is tested and no confounder was recorded; otherwise the assumption is inconclusive.
 15. (K) A definition's identity never depends on its name. A rename is an event; references made under an old name resolve to the same definition.
 16. (K) Identities may be merged or split by an event with a valid time. Events recorded before keep their original identities; the state at any moment reflects the identities valid at that moment.
+17. (K) Events are totally ordered by valid time, causal rank, recorded time and ID. Two events that set the same value at the same valid time without one causing the other are a conflict, reported as an Issue, never resolved silently.
+18. (P) An invariant is checked when events are committed. An event group that would break it is rejected, and nothing of it is recorded.
 
 ### 5.1 How the model itself changes
 
@@ -307,6 +321,7 @@ Patterns are what people use. Each compiles to core concepts.
 | Consensus decision | Request + consensus requirement + individual vote events + collective actor |
 | Delegation | `delegates` relation with a validity interval and a scope + limiting rules (6.2) |
 | Waiver | Decision scoped to one instance and one requirement + approver + expiry (6.3) |
+| Precedence | Ranks and ordering principles over rules + consistency check + defeated status (6.4) |
 
 ### 6.1 Consensus
 
@@ -341,15 +356,27 @@ A requirement does not apply to one instance, by exception: an internal candidat
 - A waiver is a Decision: the requirement, the instance, the reason, the approver and an expiry. It is knowledge, so it is reviewable like any other.
 - Waived requirements are not satisfied, they are waived. Reports and compliance checks show them separately, so exceptions stay visible instead of disappearing into the numbers.
 
+### 6.4 Consistency and precedence
+
+Rules come from many places: laws, standards, company policy, team practice. Some of them cannot hold at the same time: one statute says personal data is kept at least ten years, another says it is deleted after five at most.
+
+- **Consistency is checked.** For every type, `morph check` asks whether the rules that apply to it can hold together, in every situation where they all apply. A group that cannot is a *conflict*. The rules that cause it (a minimal unsatisfiable core) are named, so the conflict is never "somewhere in the model". See [`semantics.md`](semantics.md), section 2.4.
+- **Precedence resolves a conflict.** A *precedence* declares how rules of one domain outrank each other: by **rank** (a constitution over a statute over a regulation; company policy over team practice), then, where ranks are equal, by **specificity** (a rule with a narrower scope over a general one), then by **recency** (the rule adopted later over the earlier one). A rule may also name the rules it **prevails over** directly ("notwithstanding section 4").
+- **The losing rule is defeated, not deleted.** Where a conflict is resolved, the rule that loses is *defeated* for the instances the conflict concerns: it is not enforced there, and it is reported as defeated, never as satisfied, like a waiver. Everywhere else it still applies.
+- **An unresolved conflict is an Issue.** If precedence cannot order the rules of a conflict, the conflict is an Issue whose causes are those rules. Nothing is resolved silently.
+- **A conflict does not block recording.** Rules from outside (laws, standards, contracts) may truly contradict each other, and the model must be able to say so. `morph check` and `morph plan` report conflicts; they do not refuse them.
+- **Changes show their conflicts.** `morph plan` runs the check on the proposed model, so a change lists the conflicts it adds and removes before it is approved.
+
 ## 7. Derivations (Datalog sketch)
 
 ```prolog
 % Status of a request at time T: the latest transition
 status(R, S, T) :- transition(E, R, S, T1), T1 =< T, not later_transition(R, T1, T).
 
-% A request is blocked while a bound requirement is unsatisfied
-blocked(R)      :- required_by(Q, R), not satisfied(Q).
-can_complete(R) :- request(R), not blocked(R).
+% A request is blocked while a completion requirement lacks evidence and is not waived
+blocked(R, Q)   :- required_by(Q, R), completion_requirement(Q),
+                   not satisfied_with_evidence(Q, R), not valid_waiver(Q, R).
+can_complete(R) :- request(R), not blocked(R, _).
 
 % Derived issue: a standing rule is violated
 issue(Q, C) :- standing(Q), applies_to(Q, C), not holds(Q, C).
@@ -364,14 +391,37 @@ conflict(R1, R2) :- impacted(R1, C), impacted(R2, C), R1 != R2, active(R1), acti
 % A changed rule invalidates the evidence that relied on it
 needs_review(Q) :- enforces(Q, K), changed_after(K, last_evidence(Q)).
 
-% Outcomes: measured after completion, they confirm or refute assumptions
+% Outcomes: measured after completion; what they mean for assumptions
 missed_outcome(R, Q) :- expects(R, Q), window_closed(Q, R), not held_in_window(Q, R).
-refuted(K)           :- assumes(R, K), missed_outcome(R, _).
-confirmed(K)         :- assumes(R, K), expects(R, _), window_closed(_, R), not missed_outcome(R, _).
+contradicted(K)      :- assumes(R, K), missed_outcome(R, Q), tested_against(K, _),
+                        not confounder_in_window(Q, R).
+inconclusive(K)      :- assumes(R, K), missed_outcome(R, _), not contradicted(K).
+supported(K)         :- assumes(R, K), expects(R, _), window_closed(_, R),
+                        not missed_outcome(R, _).
 
 % Permission, directly or through a valid delegation
 may(A, P, T)         :- granted(A, P, T).
 may(A, P, T)         :- delegates(D, A, Scope, From, To), From =< T, T < To, covers(Scope, P), may(D, P, T).
+
+% Precedence: conflict(G) and member(R, G) come from the consistency check (6.4),
+% prevails(R1, R2) from ranks, specificity, recency and explicit `prevails over`.
+defeated(R, I)       :- member(R, G), member(R2, G), applies(R2, I), applies(R, I),
+                        conflict(G), prevails(R2, R).
+unresolved(G)        :- conflict(G), member(R, G), member(R2, G), R != R2,
+                        not prevails(R, R2), not prevails(R2, R).
+
+% Differentials: competing assumptions on one request (4.3)
+ruled_out(C)         :- finding(F, C, rules_out), approved(F).
+open_candidate(G, C) :- candidate(G, C), not ruled_out(C), not rejected(G, C).
+rejected(G, C)       :- exclusive(G), chosen(G, C2), candidate(G, C), C != C2.
+exhausted(G)         :- differential(G), not chosen(G, _), not has_open(G).
+has_open(G)          :- open_candidate(G, _).
+
+% Beliefs (4.3): the latest belief of a holder about a statement, as of T
+believes(A, S, D, T)  :- belief(E, A, S, D, T1), T1 =< T, not later_belief(A, S, T1, T).
+mistaken(A, S, T)     :- believes(A, S, D, T), D in {certain, likely}, held_false(S, T).
+mistaken(A, S, T)     :- believes(A, S, disbelieved, T), held_true(S, T).
+insincere(E)          :- asserted(E, A, S, T), believes(A, S, D, T), D in {doubtful, disbelieved}.
 
 % Waived requirements are reported apart from satisfied ones
 waived(Q, I)         :- waiver(W, Q, I), approved(W), not expired(W).
@@ -392,9 +442,13 @@ over_budget(R)       :- cost_center(R, C), amount(R, A), committed(C, S), budget
 | Aggregates | Stratified Datalog with aggregation: an aggregate only reads lower strata, so evaluation still ends in one fixed point |
 | Lifecycle | Guarded state machine; Petri nets for BPMN |
 | Impact and conflict | Transitive closure; set intersection |
-| Feedback loops | Fixed point (Knaster–Tarski), computed incrementally in Datalog |
+| Consistency of rules | Satisfiability of the rules' conditions in linear arithmetic (an ∃∀ problem, decidable); minimal unsatisfiable cores name the cause |
+| Precedence | Defeasible reasoning: a rule is defeated when a conflicting rule prevails; stratified, because conflicts and precedence are computed before rules are applied |
+| Derivations | Stratified Datalog: each stratum reaches its least fixed point (for monotone rules, by Knaster–Tarski); the program as a whole has one perfect model. Kept up to date incrementally, with retraction when new facts arrive |
+| Concurrency | Invariants checked at commit with optimistic concurrency on their consistency boundary |
 | Evolution of the model | Each event is interpreted in the theory (kernel epoch and policy versions) valid when it was recorded; an epoch change is a translation between theories |
 | Confidence | Provenance semirings |
+| Beliefs | A relation indexed by holder and time, folded from events; no inference over nested beliefs ("A believes that B believes") |
 
 ## 9. Architecture: ports and adapters
 
