@@ -155,6 +155,15 @@ A transition that waits for an event (`completes on`) or for work (`does`, a ste
 - **One at a time.** A lifecycle has at most one transition in flight. A start of another transition of the same lifecycle is rejected while one is in flight, by optimistic concurrency on the subject (section 3). A process `end` is the exception: it aborts the transition in flight, with the end as its cause, before it moves the subject.
 - **Reactions.** `started`, completed and aborted are event types like any other. They are nodes of the reaction graph, which must stay acyclic (section 6).
 
+### 4.2 Nested states and `previous`
+
+- **A tree of states.** A state may hold sub-states, at any depth; names are unique across the lifecycle. The recorded state is always a leaf, and the entity is also in every ancestor of that leaf. `status = s` holds when `s` is the leaf or one of its ancestors.
+- **Entering and leaving.** A transition into a state with sub-states enters its first sub-state, down to a leaf. A transition whose source is a state applies in every leaf below it. A leaf is terminal when no transition leaves it or any of its ancestors. `end` names a leaf.
+- **Events.** A completed transition records `T.leaf`, and also `T.s` for every ancestor `s` that the entity entered from outside, in the same event group, so a reaction to `T.in_progress` fires once per entry and not on moves inside it.
+- **`previous`.** The target `previous` is the leaf the entity was in just before it last entered the transition's source from outside. It is fixed when the transition starts. If the entity has never entered the source by a transition (it started there), the transition is not enabled. For checking, `previous` stands for one transition to each leaf from which the source can be entered, so reachability and terminal states stay decidable.
+- **Refinement.** An `extend` part may give an existing state sub-states. Instances already in that state enter its first sub-state when the revision is applied, unless a `migrate` block says otherwise. A part that refines a state its module does not own may only add transitions between that state's sub-states, and may leave the state only along transitions the owner declared for the state itself; `morph check` rejects anything else. The owner's lifecycle therefore keeps its meaning for every team and agent that relies on it.
+- **No parallel regions.** A state has one active sub-state at a time. Independent states are separate named lifecycles.
+
 ## 5. Outcomes and assumptions
 
 An outcome requirement measures the effect of a request after it is done (axiom 14). Its result says something about the assumptions the request rested on, but not everything: outside factors move measures too, and a missed target does not prove that the change was useless.
@@ -222,7 +231,7 @@ Each layer gives its own guarantees. A guarantee in one layer does not carry ove
 | Beliefs | Every belief has one holder, one degree at each moment, and its grounds; mistaken and insincere are derived, never asserted | Beliefs are events folded per holder (5.2) | Whether a recorded belief is what the holder really thought; nested beliefs |
 | Requirements | Each has exactly one status (2.1) | Three-valued evaluation, open world for outside facts | Whether an outside verifier tells the truth |
 | Processes | Soundness: every instance can end, nothing is left running | Constructs map to block-structured workflow nets, for which soundness is decidable; `first`, `collect` and `for each` are bounded | Termination of sub-processes that call each other: the call graph must be acyclic, or `morph check` rejects it |
-| Transitions | Every state named is declared; every durable transition ends, completed or aborted; at most one is in flight per lifecycle | States are a declared finite set; `within` on every durable transition; optimistic concurrency on the subject (4.1) | Whether the outside work behind a `does` really happened as reported |
+| Transitions | Every state named is declared; a refinement never changes the owner's steps; every durable transition ends, completed or aborted; at most one is in flight per lifecycle | States are a declared finite set; `within` on every durable transition; optimistic concurrency on the subject (4.1) | Whether the outside work behind a `does` really happened as reported |
 | Reactions | No endless chain of reactions | The reaction graph (event type → transition → event type) must be acyclic | Reactions to events from outside, which arrive at their own pace |
 | Adapters | A call always resolves | Every `invoke` has a timeout; a timeout counts as failure and triggers compensation; outside events are applied once by ID | What the outside system did before it failed |
 | Concurrency | Invariants are never broken by committed groups | Optimistic concurrency on the invariant's boundary (section 3) | Detective rules, which may be broken and then report it |

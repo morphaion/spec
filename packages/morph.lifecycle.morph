@@ -5,13 +5,21 @@ module morph.lifecycle layer 1 owner role(MorphMaintainer)
 
 # A lifecycle lists its states; the first is the initial state. It
 # declares states only: every allowed step is a transition. An unnamed
-# lifecycle is a member, a named one a field:
+# lifecycle is a member, a named one a field. A state may hold
+# sub-states; the first is the one entered:
 #   lifecycle draft, ready, retired
 #   mood: lifecycle 😢, 🙂, 😄
+#   lifecycle draft, in_progress { coding, review, testing }, done
 kind lifecycle "The states of a type"
   in type, field type {
-  header states: list of DeclName
-  native morph.lifecycle.lifecycle v2
+  header states: list of lifecycle_state
+  native morph.lifecycle.lifecycle v3
+}
+
+kind lifecycle_state "A state, with its sub-states if it has any" {
+  bare
+  header name: DeclName ( "{" children: list of lifecycle_state "}" )?
+  native morph.lifecycle.state v1
 }
 
 # Each arrow is an allowed step; a chain of more than two states means
@@ -22,9 +30,10 @@ kind lifecycle "The states of a type"
 #   transition * -> cancelled { by role(Owner) }
 #   transition not [paid, rejected] -> on_hold { by role(Owner) }
 #   transition assessed -> paid { by role(ClaimsLead) requires fraud_check.passed }
+#   transition on_hold -> previous { by role(Lead) }
 kind transition "A step between states, by an actor, an event or time"
   in type {
-  header   from: transition_source ( "->" to: Name )+ ( trigger: transition_trigger )?
+  header   from: transition_source ( "->" to: transition_target )+ ( trigger: transition_trigger )?
   many     by actors: list of Actor
   many     requires conditions: list of Expr
   optional when condition: Expr
@@ -32,7 +41,7 @@ kind transition "A step between states, by an actor, an event or time"
   optional within limit: Duration
   many     holds invariants: list of Expr
   optional else fallback: Name
-  native   morph.lifecycle.transition v2
+  native   morph.lifecycle.transition v3
 }
 
 kind transition_source "Where a transition may start" {
@@ -43,6 +52,16 @@ kind transition_source "Where a transition may start" {
   header not excluded: Name
   header not "[" excluded: list of Name "]"
   native morph.lifecycle.source v1
+}
+
+# 'previous' returns to the state the subject was in just before it last
+# entered the source. It may only be the last target, and no state may be
+# called 'previous'.
+kind transition_target "Where a transition leads" {
+  bare
+  header state: Name
+  header previous
+  native morph.lifecycle.target v1
 }
 
 kind transition_trigger "What fires a transition by itself" {

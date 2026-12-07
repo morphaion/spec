@@ -25,7 +25,12 @@ type Incident : Issue {
   severity:  enum { sev1, sev2, sev3 }
   caused_by: set of delivery.Release   # none, one or several
   details:   Text  visible to role(OnCall), role(SecurityLead)
-  lifecycle opened, acknowledged, mitigated, resolved, reviewed, closed, unresolved
+  # Work while acknowledged has sub-states; the steps out of acknowledged
+  # below leave from whichever of them the incident is in.
+  lifecycle opened, acknowledged { triage, investigating, fixing }, mitigated, resolved,
+            reviewed, closed, unresolved
+  transition triage -> investigating -> fixing
+  transition fixing -> investigating                                # the fix did not hold
   transition mitigated -> resolved -> reviewed
   transition opened       -> acknowledged on Acknowledged
   transition acknowledged -> mitigated    on Mitigated

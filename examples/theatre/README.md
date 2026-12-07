@@ -44,7 +44,7 @@ The most general gap. Visibility answers "who may read this fact"; a belief answ
 
 ### GAP-T1: nested worlds
 
-A play within the play is a world whose events are true inside it and only claims outside. **Proposal, tentative:** reuse modules: a module can be marked as a world, its events never change the outer state, and relations from it to the outer world are claims. Simulations, training exercises and what-if branches have the same shape, which links this gap to `morph plan` overlays (roadmap, open decision 4).
+A play within the play is a world whose events are true inside it and only claims outside. **Proposal, tentative:** reuse modules: a module can be marked as a world, its events never change the outer state, and relations from it to the outer world are claims. Simulations, training exercises and what-if branches have the same shape, which links this gap to `morph plan` overlays (roadmap, open decision on storage).
 
 ### GAP-T3: story time and performance time
 

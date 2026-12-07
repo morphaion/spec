@@ -278,6 +278,41 @@ type Ticket : Request {
 - Each form stands for one transition per source state. The target is never its own source; a self-loop is written out (`overtime -> overtime`).
 - **`on A or B`**: whichever event comes first fires the transition. A `where` applies to the event that came.
 
+### Nested states
+
+A state may hold sub-states. The entity is then in several states at once, along one path: while it is in `review` it is also in `in_progress`.
+
+```
+type Change : Request {
+  lifecycle  draft, ready, in_progress { coding, review, testing }, verifying, done, on_hold
+  transition draft -> ready -> in_progress
+  transition coding -> review -> testing -> verifying -> done
+  transition review -> coding                          # changes requested
+  transition in_progress -> on_hold { by role(Lead) }  # from any sub-state
+  transition on_hold -> previous { by role(Lead) }     # back to where it was
+}
+```
+
+- **Entering.** A transition into `in_progress` enters its first sub-state, `coding`, and the first sub-state of that, if it has any. The recorded state is always the innermost one.
+- **Leaving.** A transition out of a state leaves from each of its sub-states: `in_progress -> on_hold` applies in `coding`, `review` and `testing`. A sub-state may also leave directly (`testing -> verifying`). Nothing leaves on its own when the last sub-state is reached; the step out is written down.
+- **Names.** State names are unique across the whole lifecycle, so `review` needs no path, and a completed transition into it is the event `Change.review`. `Change.in_progress` is recorded when the entity enters `in_progress` from outside.
+- **Asking.** `status = in_progress` holds in every sub-state of `in_progress`. To ask for exactly one sub-state, name it: `status = review`.
+- **Sources.** `*` and `not` range over every state; leaving out a state leaves out its sub-states too.
+- **`previous`.** As the last target, `previous` returns to the state the entity was in just before it last entered the source: from `on_hold` back to `review`, if that is where it was put on hold. It works with or without sub-states.
+
+**Refining a state another team owns.** An `extend` part may add sub-states to an existing state:
+
+```
+extend Change {
+  lifecycle  testing { unit, integration, acceptance }
+  transition unit -> integration -> acceptance
+}
+```
+
+Entities already in `testing` enter `unit`, as a new lifecycle starts in its first state. A part that refines a state it does not own adds transitions only between that state's sub-states, and leaves it only along steps the owner declared for the state itself. A team can split `testing` into three, but it cannot add `unit -> done` and skip `verifying`. The owner's lifecycle stays what agents and other teams rely on.
+
+Parallel regions inside one state are not part of the language: independent states are separate named lifecycles.
+
 ### Events and reactions
 
 Event types are declared with their fields:
@@ -1148,7 +1183,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | Morph construct | Formal object | What it makes provable |
 |---|---|---|
 | `type` + fields + relations | A sort in a typed graph schema (a category of types and relation labels) | Every relation in the model connects allowed types |
-| `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles. A set, wildcard or exclusion as source is one transition per source state; a durable transition is a start and a completion or abort, with an in-flight marker on the source state | Which states are reachable and which are terminal; no instance gets stuck; every durable transition ends |
+| `lifecycle`, `transition` | A labelled transition system: states (a tree when states are nested, the active state being a path from the root to a leaf), transitions, guards, roles. A set, wildcard or exclusion as source is one transition per source state; a transition out of a state is inherited by its sub-states; `previous` is one transition per state the source can be entered from; a durable transition is a start and a completion or abort, with an in-flight marker on the source state | Which states are reachable and which are terminal; no instance gets stuck; every durable transition ends |
 | `type` with `extend` parts | The merge of all parts: union of members, conjunction of guards | The aggregate does not depend on the order of parts; a part can never remove another part's members or weaken its guards |
 | `event`, `transition … on` | Event types as sorts; reactions as transitions labelled by an event type and a guard | At most one reaction fires per event and entity; reactions cannot trigger each other in an endless loop |
 | `process` with `step`, `only if`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
@@ -1187,6 +1222,7 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Migration coverage:** does every state of the old version map to a state of the new one?
 - **Responsibility gaps:** does every transition have at least one role permitted to perform it, or an event or a time that fires it?
 - **States:** is every state that a transition, an `else` or a `moves` names declared in a lifecycle? Does a wildcard leave a lifecycle without a terminal state?
+- **Refinement:** does a part that refines a state it does not own add only transitions between that state's sub-states, and leave it only along the owner's steps? Is any state called `previous`?
 - **Durable transitions:** does every durable transition have `within`, and is no transition both moved by a step and given a `does`?
 - **Part conflicts:** do two parts of one type declare the same field or lifecycle differently?
 - **Reaction conflicts:** can one event enable two transitions of the same entity at once, or can reactions keep triggering each other without end?

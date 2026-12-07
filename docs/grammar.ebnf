@@ -525,16 +525,29 @@ Extension       ::= Instance
    order of the steps. An unnamed lifecycle is a member; a named one is a
    field:
      lifecycle draft, ready, retired
-     mood: lifecycle 😢, 🙂, 😄 */
-LifecycleStates ::= 'lifecycle' DeclName ( ',' DeclName )*
+     mood: lifecycle 😢, 🙂, 😄
+   A state may hold sub-states in braces, at any depth; the first is the
+   one entered. Names are unique across the whole lifecycle. In an extend
+   part, a lifecycle line that names an existing state with braces adds
+   sub-states to it:
+     lifecycle draft, in_progress { coding, review, testing }, done
+     lifecycle testing { unit, integration, acceptance } */
+LifecycleStates ::= 'lifecycle' StateDecl ( ',' StateDecl )*
+
+StateDecl       ::= DeclName ( '{' StateDecl ( ',' StateDecl )* '}' )?
 
 /* Each arrow is an allowed step. A chain of more than two states means
    one step per trigger. Every state named must be a state of a lifecycle
    of the type, so a misspelled state is an error, not a new state.
      transition draft -> ready -> retired
      transition 😢 -> 🙂 -> 😄 on 👍
-     transition open -> closed -> open */
-Transition      ::= 'transition' Source '->' Name ( '->' Name )*
+     transition open -> closed -> open
+   A transition into a state with sub-states enters its first sub-state;
+   a transition out of it leaves from every sub-state. 'previous' as the
+   last target returns to the state the subject was in just before it
+   last entered the source; a state may not be called 'previous'.
+     transition on_hold -> previous { by role(Lead) } */
+Transition      ::= 'transition' Source ( '->' Name )* '->' ( Name | 'previous' )
                     ( Trigger DurableBody? | '{' TransitionClause* '}' )?
 
 /* Where a transition may start. A set, a wildcard or an exclusion stands

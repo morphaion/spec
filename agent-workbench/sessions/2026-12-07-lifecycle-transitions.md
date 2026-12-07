@@ -21,3 +21,15 @@
   sets, completion events and durable transitions.
 - Open: pre-empting a transition in flight (semantics 7).
 - Whitepaper (Claude Doc) needs no change: its lifecycle row stays true.
+
+## Later the same day: nested states and `previous`
+
+- Sub-states in braces (`in_progress { coding, review, testing }`), names unique per lifecycle,
+  recorded state is a leaf, `status = s` holds for ancestors. Enter = first sub-state; a
+  transition out of a state applies in all its leaves. `T.s` for ancestors entered from outside.
+- `previous` as last target: the leaf before the source was last entered; not enabled if never.
+- Refinement in `extend`: steps only between the refined state's sub-states, out only along the
+  owner's steps. Settles former open decision 2 (open decisions renumbered).
+- Files: grammar D.1, morph.lifecycle (lifecycle_state, transition_target), language "Nested
+  states", semantics 4.2, model 4.8, roadmap, 4-incident example, theatre README reference.
+- Next in core: state tree, `In`, entering the first leaf, inherited transitions, `previous`.
