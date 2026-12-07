@@ -562,7 +562,7 @@ derive split_order(r: PurchaseRequest) {
 }
 ```
 
-`sum`, `count`, `min`, `max` and `avg` are reserved words. Two variables are never multiplied, a divisor is always a constant, and an aggregate never depends on itself; within those limits every condition stays decidable.
+`sum`, `count`, `min`, `max`, `avg` and `exists` are reserved words; `exists(x for x in xs where c)` is true when some element meets the condition. Two variables are never multiplied, a divisor is always a constant, and an aggregate never depends on itself; within those limits every condition stays decidable.
 
 ### Metrics
 
@@ -1013,7 +1013,7 @@ Expr        ::= AndExpr ( 'or' AndExpr )*
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `relate`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
+- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `relate`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`, `exists`) are reserved. A few more are reserved for future use, with no meaning yet, so that the kernel can grow without breaking models that used them as names: `package`, `use`, `export`, `public`, `private`, `let`, `assert`, `scenario`, `fact`, `implies`, `xor`, `unknown`, `always` and `eventually` (grammar B.6). Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 
@@ -1223,7 +1223,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `differential` | A group of assumptions with findings, a choice and, if exclusive, mutual rejection (stratified Datalog) | Which candidates are open, chosen, ruled out or rejected, and when a differential is exhausted |
 | `belief`, `mistaken`, `insincere` | Relations folded from belief and assertion events, indexed by holder and time | What any actor held true at any moment, and where that differed from the model or from what they said |
 | `invariant` | A predicate checked at commit, with optimistic concurrency on its consistency boundary | No committed event group ever breaks it, whatever runs at the same time |
-| `sum`, `count`, `min`, `max`, `avg` | Stratified aggregation in Datalog | An aggregate never depends on itself; evaluation ends in one fixed point |
+| `sum`, `count`, `min`, `max`, `avg`, `exists` | Stratified aggregation in Datalog | An aggregate never depends on itself; evaluation ends in one fixed point |
 | `metric` | A named observation, bound to a port, a query and a sampling interval | Every measure a requirement uses has a known source |
 | `calendar`, `schedule` | Sets of time intervals; a function from time to role holder, derived from events | Durations in business time are exact; the role holder at any moment is known |
 | `personal`, `visible to`, `sealed until` | A read-permission relation; payloads behind per-person keys | No role reads sealed data before its condition; erased data stays erased while the facts remain |

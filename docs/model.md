@@ -145,7 +145,7 @@ A verifiable condition on the state. Three subtypes:
 - **Template and instance:** a Request type carries requirement templates, completion and outcome alike, that are verified per instance. Quality of hire, for example, is an outcome template on the application type.
 - **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
 - **Metrics are declared,** not assumed: each names its observation port, its query, its unit and its sampling interval. A requirement can only refer to declared metrics. A *computed* metric is a declared function of the entity's own values, supplied by an adapter, for what the model does not compute itself (6.5).
-- **Arithmetic and aggregates:** conditions may use linear arithmetic (sums, differences, multiples by a constant, percentages) and aggregates (`sum`, `count`, `min`, `max`, `avg`) over relations and time windows, for example a budget check or a matching tolerance.
+- **Arithmetic and aggregates:** conditions may use linear arithmetic (sums, differences, multiples by a constant, percentages) and aggregates (`sum`, `count`, `min`, `max`, `avg`, and `exists`) over relations and time windows, for example a budget check or a matching tolerance.
 - **Waivers:** a requirement may declare who can waive it. A waiver is a Decision with a reason, an approver, one instance and an expiry; it is reported, never silent (see 6.3).
 - **Time conditions:** deadlines, SLAs, durations ("below 1% for 7 days").
 - **Constraints:** budget, cost ceiling, resource limits.

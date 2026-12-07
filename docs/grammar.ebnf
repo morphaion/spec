@@ -248,10 +248,14 @@ Primary         ::= Literal
                   | '(' Expr ')'
 
 /* sum(p.amount for p in cost_center.requests where p.active over last 30d)
+   exists(a for a in Asserted where insincere(a))
    The aggregate names are reserved, so 'sum (' always starts an aggregate.
+   'exists' is true when the generator yields at least one element that
+   meets 'where'; its value expression names the element. 'count(...) >= 1'
+   says the same, but 'exists' states the intent.
    LL(2): inside, 'for' followed by a name starts the generator, 'for'
    followed by a duration is a temporal operator of the expression. */
-Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' )
+Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' | 'exists' )
                     '(' Expr 'for' Name 'in' Path ( 'where' Expr )?
                     ( 'over' 'last' Duration )? ')'
 
@@ -392,8 +396,34 @@ Reserved        ::= 'module'  | 'import'
                   | 'type'    | 'extend'      | 'event'
                   | 'relate'  | 'rule'        | 'derive'
                   | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
+                  | 'exists'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
+                  | FutureReserved
+
+/* Reserved now, with no meaning yet, so that a later kernel can use them
+   without breaking a model that took one as a name. Each stands for a
+   direction the kernel may take:
+     package, use, export   package versions and sources (language 10)
+     public, private        visibility beyond 'internal'
+     let                    local names in rules and derivations
+     assert                 checks written in the model: tests and
+                            competency questions (roadmap)
+     scenario               hypothetical overlays for what-if questions
+                            (roadmap, storage; morph plan)
+     fact                   an axiom of the model, checked like a rule
+     implies, xor           logical operators beyond and, or, not
+     unknown                the third truth value: a stale metric, a
+                            value not yet known (semantics 2.5)
+     always, eventually     temporal operators beyond within and for
+   The parser reports one where a name is expected as reserved for future
+   use. A word of a kind's pattern is never reserved, so none of these may
+   appear in a package. */
+FutureReserved  ::= 'package' | 'use'     | 'export'
+                  | 'public'  | 'private' | 'let'
+                  | 'assert'  | 'scenario' | 'fact'
+                  | 'implies' | 'xor'     | 'unknown'
+                  | 'always'  | 'eventually'
 
 
 /* ---------- B.7 Symbols ---------- */
