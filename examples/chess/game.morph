@@ -1,0 +1,176 @@
+# Case 14: chess.
+#
+# The rules of a standard game, simplified and paraphrased; not an
+# official rulebook. A game is a request whose events are moves; the
+# position is never stored, it is the fold of the moves (axiom 2).
+
+module chess
+
+enum Color  { white, black }
+enum Kind   { king, queen, rook, bishop, knight, pawn }
+enum Result { white_wins, black_wins, draw }
+enum Reason { checkmate, resignation, time, stalemate, agreement,
+              repetition, fifty_moves, insufficient_material }
+
+type Player : Actor { rating: Integer }
+
+type Game : Request {
+  white:  Player
+  black:  Player
+  result: Result
+  reason: Reason
+  lifecycle scheduled -> playing -> finished
+  transition playing -> finished { by role(Arbiter) }
+}
+
+# A piece has an identity for the whole game; where it stands is derived.
+type Piece : Component {
+  game:  Game
+  color: Color
+  kind:  Kind                    # a promoted pawn changes kind
+  file:  Integer                 # 1..8 = a..h; set by each Moved
+  rank:  Integer                 # 1..8;        the latest value counts
+}
+
+# One move is one event group: the move, a capture if any, and for
+# castling the rook's move too (axiom 4: all or nothing).
+event Moved {
+  game:      Game
+  piece:     Piece
+  to_file:   Integer             # 1..8 = a..h
+  to_rank:   Integer             # 1..8
+  promotion: Kind
+}
+event Captured     { game: Game  piece: Piece }
+event Resigned     { game: Game  by: Player }
+event DrawOffered  { game: Game  by: Player }
+event DrawAccepted { game: Game  by: Player }
+
+# ---------- The position, derived from the moves ----------
+
+derive on_board(p: Piece) { not exists(c for c in Captured where c.piece = p) }
+
+# White is to move when both sides have made as many moves.
+derive white_to_move(g: Game) {
+  count(m for m in g.moves where m.piece.color = white)
+  = count(m for m in g.moves where m.piece.color = black)
+}
+
+# ---------- Movement: geometry as linear arithmetic ----------
+#
+# dx, dy are the differences between the target and the current square.
+# |dx| is written as a disjunction; there is no abs(), and none is needed.
+
+derive knight_step(dx: Integer, dy: Integer) {
+  (dx = 1 or dx = -1) and (dy = 2 or dy = -2)
+  or (dx = 2 or dx = -2) and (dy = 1 or dy = -1)
+}
+
+derive king_step(dx: Integer, dy: Integer) {
+  dx >= -1 and dx <= 1 and dy >= -1 and dy <= 1 and not (dx = 0 and dy = 0)
+}
+
+derive diagonal(dx: Integer, dy: Integer) { dx = dy or dx = -dy }
+derive straight(dx: Integer, dy: Integer) { dx = 0 or dy = 0 }
+
+# A sliding piece (rook, bishop, queen) needs every square between free.
+# "Between" is a recursion over the ray, finite on 64 squares: ordinary
+# stratified Datalog (model 7).
+#
+#   clear(g, f1, r1, f2, r2): one step from (f1, r1) towards (f2, r2) is
+#   either the target or an empty square from which the rest is clear.
+#
+# attacks(p, f, r): by kind, the steps above; clear() for the sliding
+# pieces; a pawn attacks one square diagonally forward. Not written out
+# here: each is a few lines of the same arithmetic.
+
+derive in_check(g: Game, c: Color) {
+  exists(k for k in g.pieces where k.color = c and k.kind = king
+         and exists(p for p in g.pieces
+                    where p.color != c and attacks(p, k.file, k.rank)))
+}
+
+# ---------- Legality: invariants checked at commit (axiom 18) ----------
+#
+# A move that breaks one is rejected before it is recorded, exactly as a
+# payment over budget is. This is where chess fits best.
+
+invariant TakeTurns on Moved {
+  require (piece.color = white) = white_to_move(game)
+  because "White and Black move in turn"
+}
+
+invariant OnTheBoard on Moved {
+  require to_file >= 1 and to_file <= 8 and to_rank >= 1 and to_rank <= 8
+}
+
+# pawn_push, castling and en_passant are not written out either; see below.
+invariant MovesLikeItsKind on Moved {
+  require attacks(piece, to_file, to_rank) or pawn_push(piece, to_file, to_rank)
+          or castling(piece, to_file, to_rank) or en_passant(piece, to_file, to_rank)
+}
+
+invariant OwnKingSafe on Game {
+  require not in_check(self, black) or not white_to_move(self)
+  require not in_check(self, white) or white_to_move(self)
+  because "No move may leave the mover's own king in check: after a white move it is Black's turn, so White's king must be safe"
+}
+
+# Castling reads the history, which the model keeps anyway: neither the
+# king nor the rook has ever moved, the squares between are free, and the
+# king does not start, pass or land on an attacked square.
+derive never_moved(p: Piece) { count(m for m in p.moves) = 1 }   # the set-up move
+
+# En passant reads the opponent's last move: a pawn that just went two
+# squares. "The last event" is a plain query over the ordered events.
+
+# Promotion: a pawn reaching the last rank changes kind; the event says to
+# what. A revised attribute of an entity, not a new piece (axiom 5).
+
+# ---------- Endings ----------
+
+# GAP-CH1: checkmate and stalemate need "there is no legal move". That is
+# a question about every move that *could* be recorded next: each one
+# checked against the invariants above without committing it. The model
+# checks one proposed event group at a time; it cannot yet quantify over
+# possible ones (compare chemistry, K4).
+#
+#   checkmate: the side to move is in check and has no legal move
+#   stalemate: the side to move is not in check and has no legal move
+
+# GAP-CH2: two draws look back over the game in ways the language cannot
+# say. Fifty moves each without a capture or a pawn move counts events
+# since the latest event of a kind; there is no "since the latest …" (a
+# clock can reset on an event, but it counts time, not moves).
+# Threefold repetition compares whole positions at different times: the
+# model can rebuild the position at any moment, but has no equality
+# between two such states.
+
+# ---------- Clocks ----------
+#
+# Each side has a clock that runs while it is that side's turn.
+
+clock WhiteTime for Game {
+  initially running
+  stops on Moved           # GAP-CH3: should be "Moved where piece.color = white"
+  runs  on Moved           #          and "… = black"; clauses take no condition
+}
+
+requirement NoFlag on Game {
+  require finished within 90m on WhiteTime of started
+  because "A side whose time runs out loses (unless mate is impossible)"
+}
+# GAP-CH3 also: an increment ("+30s per move") adds time to a clock;
+# a clock can run, stop and reset, but not be adjusted.
+
+# ---------- Around the board ----------
+
+# An illegal move found later (the arbiter sees it three moves on): a
+# retroactive correction, as with VAR in football. The position is
+# re-derived from the corrected history; the moves after it are kept and
+# flagged by an invalidated-transition issue (semantics 1.3).
+
+# GAP-CH4: ratings. The Elo update uses 1 / (1 + 10^(d/400)), which is not
+# linear. As with geometry and kinetics, it is computed outside and
+# recorded as an event from a rating adapter.
+event RatingChanged { player: Player  rating: Integer }

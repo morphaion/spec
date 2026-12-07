@@ -2,7 +2,7 @@
 
 Morph examples that test the model against real kinds of work. Most are **sufficiency tests**: a domain written in Morph as it really runs, with every place the model cannot express marked `GAP-n` and recorded in the case's README. None has been run through a parser yet; `core` does not have one.
 
-Status on 2026-12-07: thirteen cases plus the ISO 27001 example, no new primitive or concept needed so far. Gaps found: 38 in total, 15 resolved and written into the model.
+Status on 2026-12-07: fourteen cases plus the ISO 27001 example, no new primitive or concept needed so far. Gaps found: 42 in total, 15 resolved and written into the model.
 
 ## Cases
 
@@ -19,6 +19,7 @@ Status on 2026-12-07: thirteen cases plus the ISO 27001 example, no new primitiv
 | 11 | [`chemistry/`](chemistry/README.md) | A chain reaction with twelve molecules (6 H₂, 6 Cl₂): reactions, conservation of atoms, the chain traced through causes | The deterministic side fits, because a reaction network is a Petri net; cycles that end and questions about every possible run do not | 4, open |
 | 12 | [`shortest-path/`](shortest-path/README.md) | An algorithm: shortest routes in a road network that changes through events | Distances, next hops and rules over them fit; the natural recursive definition through `min` does not | 1, open |
 | 13 | [`ipod/`](ipod/README.md) | The iPod's design history, 2001–2022, from Wikipedia: generations, input mechanisms, merges, a rename, the family of lines | Real history replays like migrations to one end state (migration, merge); shape stays out; variants are missing again | 2 new (I1, I2) + P2 again, open |
+| 14 | [`chess/`](chess/README.md) | The rules of chess: moves, legality, castling, en passant, promotion, endings, clocks | The position as a fold over moves and legality as invariants fit well; "no legal move exists" (checkmate) does not | 4, open |
 
 ## Gaps that recur
 
@@ -29,7 +30,9 @@ Some gaps appeared in more than one domain. These are the strongest candidates f
 | Beliefs held by an actor, as distinct from facts and claims (resolved as beliefs) | theatre (T2), white paper (A2), agents' working assumptions |
 | Competing explanations (resolved as `differential`) | health (H3), incident root causes (case 4), theatre, processor errata |
 | Time that runs only while something is going on (resolved as `clock`) | sports (S1), SLAs that pause while waiting for the customer (case 4) |
-| Keeping something out of the model and taking it as evidence from a tool | sports geometry (S2), processor cycles (P1), chemical kinetics (K3), product shape (I1) |
+| Keeping something out of the model and taking it as evidence from a tool | sports geometry (S2), processor cycles (P1), chemical kinetics (K3), product shape (I1), chess ratings (CH4) |
+| Questions about events that could come next, not only recorded ones | chemistry (K4), chess (CH1) |
+| Clock clauses with conditions and adjustments | chess (CH3), football added time |
 | Variants within one design | processor (P2), iPod (P2 again) |
 
 ## Writing a new case
