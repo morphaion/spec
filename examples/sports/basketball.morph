@@ -46,10 +46,13 @@ clock ShotClock for Possession {
   resets on Possession
 }
 
-derive score(g: Game, t: Team) {
-  sum(f.points for f in g.field_goals where f.by.team = t)
-  + count(f for f in g.free_throws where f.by.team = t and f.made)
+# A derived value is a column of a relation (see football.morph).
+derive score(g: Game, t: Team, n: Integer) {
+  n = sum(f.points for f in g.field_goals where f.by.team = t)
+      + count(f for f in g.free_throws where f.by.team = t and f.made)
 }
+
+derive level(g: Game) { score(g, g.home, n) and score(g, g.away, n) }
 
 invariant FiveOnCourt on Team {
   require count(p for p in players where p.status = on_court) <= 5
@@ -102,7 +105,7 @@ process PlayGame v1 for Game {
   step end_q3 by role(Timekeeper) moves q3 -> q4
   step end_q4 by role(Timekeeper)
   choose {
-    when score(game, home) = score(game, away)
+    when level(game)
          -> step overtime by role(Referee) moves q4 -> overtime
     otherwise -> end finished
   }

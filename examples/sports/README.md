@@ -15,7 +15,7 @@ Football and basketball are small, closed rule systems that everyone knows: a cl
 
 | Need | Construct |
 |---|---|
-| The score | derived from goal events, never stored |
+| The score | derived from goal events, never stored; a value column of a relation, `score(m, t, n)` (see chess, CH5) |
 | Two yellows make a red, five fouls foul out | reactions with `count` |
 | Eleven (five) players at most, five substitutions | invariants, rejected at commit |
 | A sent-off player cannot return | invariant on the substitution |

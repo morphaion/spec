@@ -23,13 +23,19 @@ type Game : Request {
   transition playing -> finished { by role(Arbiter) }
 }
 
+# The 64 squares are entities, created once by the set-up. Movement is
+# then a finite relation between squares, not a formula over numbers.
+type Square : Component {
+  file: Integer                  # 1..8 = a..h
+  rank: Integer                  # 1..8
+}
+
 # A piece has an identity for the whole game; where it stands is derived.
 type Piece : Component {
   game:  Game
   color: Color
   kind:  Kind                    # a promoted pawn changes kind
-  file:  Integer                 # 1..8 = a..h; set by each Moved
-  rank:  Integer                 # 1..8;        the latest value counts
+  square: Square                # set by each Moved; the latest counts
 }
 
 # One move is one event group: the move, a capture if any, and for
@@ -37,8 +43,7 @@ type Piece : Component {
 event Moved {
   game:      Game
   piece:     Piece
-  to_file:   Integer             # 1..8 = a..h
-  to_rank:   Integer             # 1..8
+  to:        Square
   promotion: Kind
 }
 event Captured     { game: Game  piece: Piece }
@@ -56,38 +61,43 @@ derive white_to_move(g: Game) {
   = count(m for m in g.moves where m.piece.color = black)
 }
 
-# ---------- Movement: geometry as linear arithmetic ----------
+# ---------- Movement: relations between squares ----------
 #
-# dx, dy are the differences between the target and the current square.
-# |dx| is written as a disjunction; there is no abs(), and none is needed.
+# Each is a finite relation over the 64 squares, in linear arithmetic
+# with abs (language 3, "Arithmetic and aggregates").
 
-derive knight_step(dx: Integer, dy: Integer) {
-  (dx = 1 or dx = -1) and (dy = 2 or dy = -2)
-  or (dx = 2 or dx = -2) and (dy = 1 or dy = -1)
+derive knight_step(a: Square, b: Square) {
+  abs(b.file - a.file) = 1 and abs(b.rank - a.rank) = 2
+  or abs(b.file - a.file) = 2 and abs(b.rank - a.rank) = 1
 }
 
-derive king_step(dx: Integer, dy: Integer) {
-  dx >= -1 and dx <= 1 and dy >= -1 and dy <= 1 and not (dx = 0 and dy = 0)
+derive king_step(a: Square, b: Square) {
+  abs(b.file - a.file) <= 1 and abs(b.rank - a.rank) <= 1 and a != b
 }
 
-derive diagonal(dx: Integer, dy: Integer) { dx = dy or dx = -dy }
-derive straight(dx: Integer, dy: Integer) { dx = 0 or dy = 0 }
+derive diagonal(a: Square, b: Square) {
+  abs(b.file - a.file) = abs(b.rank - a.rank) and a != b
+}
+
+derive straight(a: Square, b: Square) {
+  (a.file = b.file or a.rank = b.rank) and a != b
+}
 
 # A sliding piece (rook, bishop, queen) needs every square between free.
 # "Between" is a recursion over the ray, finite on 64 squares: ordinary
 # stratified Datalog (model 7).
 #
-#   clear(g, f1, r1, f2, r2): one step from (f1, r1) towards (f2, r2) is
+#   clear(g, a, b): one step from a towards b is
 #   either the target or an empty square from which the rest is clear.
 #
-# attacks(p, f, r): by kind, the steps above; clear() for the sliding
+# attacks(p, s): by kind, the steps above; clear() for the sliding
 # pieces; a pawn attacks one square diagonally forward. Not written out
 # here: each is a few lines of the same arithmetic.
 
 derive in_check(g: Game, c: Color) {
   exists(k for k in g.pieces where k.color = c and k.kind = king
          and exists(p for p in g.pieces
-                    where p.color != c and attacks(p, k.file, k.rank)))
+                    where p.color != c and attacks(p, k.square)))
 }
 
 # ---------- Legality: invariants checked at commit (axiom 18) ----------
@@ -100,14 +110,10 @@ invariant TakeTurns on Moved {
   because "White and Black move in turn"
 }
 
-invariant OnTheBoard on Moved {
-  require to_file >= 1 and to_file <= 8 and to_rank >= 1 and to_rank <= 8
-}
-
 # pawn_push, castling and en_passant are not written out either; see below.
 invariant MovesLikeItsKind on Moved {
-  require attacks(piece, to_file, to_rank) or pawn_push(piece, to_file, to_rank)
-          or castling(piece, to_file, to_rank) or en_passant(piece, to_file, to_rank)
+  require attacks(piece, to) or pawn_push(piece, to)
+          or castling(piece, to) or en_passant(piece, to)
 }
 
 invariant OwnKingSafe on Game {

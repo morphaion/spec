@@ -35,10 +35,14 @@ event Restart      { match: Match  kind: enum { kick_off, free_kick, penalty, th
 
 # The score is not stored. It is derived from goals, so a goal that VAR
 # cancels simply stops counting (see the end of this file).
-derive score(m: Match, t: Team) {
-  count(g for g in m.goals where g.by.team = t and not g.own_goal)
-  + count(g for g in m.goals where g.by.team != t and g.own_goal)
+# A derived value is a column of a relation: one n per match and team
+# (the form mttr uses in case 4). GAP-CH5: no shorthand to call it.
+derive score(m: Match, t: Team, n: Integer) {
+  n = count(g for g in m.goals where g.by.team = t and not g.own_goal)
+      + count(g for g in m.goals where g.by.team != t and g.own_goal)
 }
+
+derive level(m: Match) { score(m, m.home, n) and score(m, m.away, n) }
 
 # Two cautions are a sending-off: a reaction, recorded with both cards as
 # its causes.
@@ -79,7 +83,7 @@ process PlayMatch v1 for Match {
   step second_kick_off by role(Referee) moves half_time -> second_half
   wait FullTime match match.id within 60m else step end_match by role(Referee)
   choose {
-    when knockout and score(match, home) = score(match, away)
+    when knockout and level(match)
          -> step extra_time by role(Referee) moves full_time -> extra_time
     otherwise -> end finished
   }
