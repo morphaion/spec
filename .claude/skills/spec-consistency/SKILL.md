@@ -1,6 +1,10 @@
 ---
 name: spec-consistency
 description: Check that the Morphaion spec documents agree with each other (model.md, whitepaper.md, language.md, grammar.ebnf, roadmap.md) and with ../core. Use before a commit that touches docs/, before tagging a release, or when asked whether the spec is consistent.
+context: fork
+agent: Explore
+model: sonnet
+effort: low
 ---
 
 # Spec consistency check
