@@ -73,10 +73,10 @@ On top sits a small type system. `Type` is an entity whose type is itself. A typ
 | Event | Primitive | The facts that change state, including votes, approvals and evidence |
 | Relation | Primitive | Structure, flow, responsibility (RACI), justification, type and version links |
 | Lifecycle | Part of a type | Allowed states and transitions, each guarded by requirements and permitted to roles |
-| Time | Dimension | Valid time and recorded time; calendars and periodic triggers |
+| Time | Dimension | Valid time and recorded time; calendars, clocks that run and stop on events, and periodic triggers |
 | State | Derived | A snapshot computed from events, for any moment, as known at any moment |
 
-Many ideas that look like separate concepts reduce to these. Evidence is an event. An assumption is unapproved knowledge. An open question is an issue. A deadline or a budget is a requirement. A goal is the top of a request hierarchy, and its requirements are outcomes.
+Many ideas that look like separate concepts reduce to these. Evidence is an event. An assumption is unapproved knowledge. An open question is an issue. A deadline or a budget is a requirement. A goal is the top of a request hierarchy, and its requirements are outcomes. Competing explanations, such as candidate diagnoses or candidate root causes of an incident, are a differential: a group of assumptions on one request, settled by findings and a choice. What one actor holds true is a belief, recorded apart from what the actor says and from what the organization holds, so a mistaken or insincere statement can be told from a fact.
 
 ### 3.3 One loop
 
@@ -235,10 +235,10 @@ The specification and the core live in the open at github.com/morphaion. Counter
 G(v, r) = \mathrm{fold}\big(\mathrm{apply},\ G_0,\ \{\, e \mid v(e) \le v \ \wedge\ r(e) \le r \,\}\big)
 ```
 
-**Requirements.** A requirement is a predicate c on the state, evaluated to *satisfied*, *violated* or *unknown* (not enough information). A request R is complete at time t when every completion requirement bound to it is satisfied with evidence, or validly waived:
+**Requirements.** A requirement is a predicate c on the state, evaluated to *satisfied*, *violated* or *unknown* (not enough information). It may also be *waived* for one instance, or *defeated*: when two rules cannot hold together, a declared precedence (rank, then specificity, then recency) says which prevails, and the other is defeated where they conflict, reported apart and never counted as satisfied. A request R is complete at time t when every completion requirement bound to it is satisfied with evidence, validly waived, or defeated:
 
 ```math
-\mathrm{Complete}(R, t) \iff \forall c \in \mathrm{Req}_{\mathrm{completion}}(R):\ \big(c(G(t)) = \top \wedge \exists\, \mathrm{evidence}(c, t)\big) \ \vee\ \mathrm{waived}(c, R, t)
+\mathrm{Complete}(R, t) \iff \forall c \in \mathrm{Req}_{\mathrm{completion}}(R):\ \big(c(G(t)) = \top \wedge \exists\, \mathrm{evidence}(c, t)\big) \ \vee\ \mathrm{waived}(c, R, t)\ \vee\ \mathrm{defeated}(c, R, t)
 ```
 
 Requirements over a duration ("below 1% for seven days") are expressed in linear temporal logic.
@@ -300,6 +300,14 @@ needs_review(Q)  :- enforces(Q, K), changed_after(K, last_evidence(Q)).
 
 % Consensus: k approvals and no veto
 accepted(P)      :- approvals(P, N), quorum(P, K), N >= K, not vetoed(P).
+
+% Precedence: a rule in a conflict is defeated where a conflicting rule prevails
+defeated(Q, I)   :- member(Q, G), member(Q2, G), conflict(G), applies(Q, I), applies(Q2, I), prevails(Q2, Q).
+
+% Beliefs: an actor's latest belief, and where it differs from the model or from what it said
+believes(A, S, D, T) :- belief(E, A, S, D, T1), T1 =< T, not later_belief(A, S, T1, T).
+mistaken(A, S, T)    :- believes(A, S, D, T), D in {certain, likely}, held_false(S, T).
+insincere(E)         :- asserted(E, A, S, T), believes(A, S, D, T), D in {doubtful, disbelieved}.
 ```
 
 Confidence in derived facts can be carried along with them using provenance semirings, so a conclusion drawn from one approved rule and one proposed rule is marked as less certain than one drawn from approved rules only.
