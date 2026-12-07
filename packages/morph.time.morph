@@ -1,0 +1,41 @@
+# Layer 3. Business time: calendars, rotations and clocks. Durations are
+# counted in a calendar with 'in' and on a clock with 'on':
+#   acknowledged within 5m in BusinessDays of opened
+#   finished within 90m on WhiteTime of started
+
+module morph.time layer 3 owner role(MorphMaintainer)
+
+# Working hours, holidays and freeze periods, in one time zone. The
+# strings use a small fixed format, for example "Mon-Fri 09:00-17:00",
+# "2026-12-20..2027-01-05" or "Fri 16:00-24:00". A holiday set is named
+# by region, for example "DE-BE".
+kind calendar "Working hours, holidays and freeze periods" {
+  header   name: DeclName
+  once     zone tz: String
+  many     working hours: list of String
+  optional holidays region: String
+  many     freeze periods: list of String
+  native   morph.time.calendar v1
+}
+
+# Who holds a role when. Overrides are recorded as events.
+#   schedule PrimaryOnCall for role(OnCall)
+#     rotates [@john_doe, @jane_doe] every 1w starting "2026-12-07 09:00"
+kind schedule "Who holds a role when, in rotation" {
+  header name: DeclName for holder: Actor
+         rotates "[" people: list of Actor "]" every period: Duration
+         starting start: String ( in calendar: QName )?
+  native morph.time.schedule v1
+}
+
+# Time that runs only while something is going on: a game clock, a
+# shot clock, the time the audience sees.
+kind clock "Time that runs only while something is going on" {
+  header   name: DeclName for subject: QName
+  once     initially start: running | stopped
+  many     runs on events: list of QName
+  many     stops on events: list of QName
+  many     resets on events: list of QName
+  optional in calendar: QName
+  native   morph.time.clock v1
+}

@@ -1,0 +1,217 @@
+# Layer 3. Processes: steps and the flow between them. The constructs
+# follow BPMN where it has one: parallel is a parallel gateway, choose an
+# exclusive gateway, first an event-based gateway, wait an intermediate
+# catch event, compensate a compensation handler, and collect a window
+# over many events of one kind (votes, quotes, scorecards).
+
+module morph.process layer 3 owner role(MorphMaintainer)
+
+import morph.lifecycle
+
+# A process runs for one type with a lifecycle, usually a request type:
+# its subject. Without 'for', a process has no subject; its 'end' names
+# are results of the instance only.
+#   process Hiring v1 for Application { step screen by role(Recruiter) … }
+#
+# Every flow kind below is placed in 'process' and in the kinds that hold
+# a block of flows: parallel, for, choose, wait, after and collect. A
+# block (the Block category) holds one flow, or several in '{ … }' run in
+# sequence.
+kind process "Steps and the flow between them" {
+  header   name: DeclName version: Version ( for subject: QName )?
+  many     migration: morph.lifecycle.migrate
+  optional on failure compensate steps: Block
+  native   morph.process.process v1
+}
+
+# A unit of work by an actor. A step's own guard is 'only if', so that a
+# 'when' inside a choose always starts the next branch. 'moves' names a
+# declared transition of the subject, performed when the step completes;
+# 'records' names the evidence events it records.
+kind step "A unit of work by an actor"
+  in process, parallel, for, choose, wait, after, collect, does {
+  header   name: DeclName
+  body     inline
+  many     by actors: list of Actor
+  optional only if condition: Expr
+  many     requires conditions: list of Expr
+  optional with selected
+  optional moves from: Name "->" to: Name
+  many     satisfies requirements: list of QName
+  many     records events: list of QName
+  optional irreversible
+  native   morph.process.step v1
+}
+
+# Placed in a transition: the work the transition waits for. The
+# transition completes when the work completes, and aborts when it fails.
+# Such a step needs no 'moves'. The transition needs a 'within' limit, as
+# every durable transition does (morph.lifecycle, DurableHasLimit).
+kind does "The work a durable transition waits for"
+  in morph.lifecycle.transition {
+  header work: Block
+  native morph.process.does v1
+}
+
+# Branches run at once; each join watches them, and several joins may
+# watch the same branches:
+#   parallel { step pack  step invoice } join at least 1 then step partial_ship
+#                                         join all        then step final_ship
+kind parallel "Branches that run at once"
+  in process, parallel, for, choose, wait, after, collect {
+  header branches: Block ( join mode: join_mode ( then next: step )? )+
+  native morph.process.parallel v1
+}
+
+# LL(2): 'for' 'each' starts a loop; 'for' followed by a duration ends
+# the preceding expression (grammar, Temporal).
+#   for each finding in incident.findings { call process ActionItemFlow with finding async } join all
+kind for "The same flow for every element of a collection"
+  in process, parallel, for, choose, wait, after, collect {
+  header each element: Name in items: Path branches: Block ( join mode: join_mode ( then next: step )? )+
+  native morph.process.each v1
+}
+
+kind join_mode "How many branches a join waits for" {
+  bare
+  header all
+  header any
+  header at least n: Integer
+  native morph.process.join v1
+}
+
+# Exactly one branch runs: the first whose condition holds, or
+# 'otherwise'. With no 'otherwise' and no condition holding, the process
+# raises an issue.
+kind choose "One branch, by condition"
+  in process, parallel, for, choose, wait, after, collect {
+  many     when condition: Expr "->" branch: Block
+  optional otherwise "->" branch: Block
+  native   morph.process.choose v1
+}
+
+# Waits for an event that matches the instance. With 'within', the
+# 'else' branch runs when the time passes first. Inside 'first', a wait
+# is a branch: '->' gives what runs when its event comes first. morph
+# check reports a '->' anywhere else, and a wait in 'first' without one.
+kind wait "Waits for a matching event"
+  in process, parallel, for, choose, wait, after, collect, first {
+  header awaited: QName match key: Path ( within limit: Duration else fallback: Block )?
+         ( "->" branch: Block )?
+  native morph.process.wait v1
+}
+
+# The first branch whose event arrives, or whose time passes, runs; the
+# others are withdrawn. Its branches are waits and afters:
+#   first {
+#     wait Acknowledged match incident.id -> step mitigate by role(OnCall)
+#     after 5m -> step escalate by agent(Pager)
+#   }
+kind first "The branch whose event comes first"
+  in process, parallel, for, choose, wait, after, collect {
+  native morph.process.first v1
+}
+
+# A branch of 'first' that runs when the time passes before any event.
+kind after "A branch of first, taken when time passes"
+  in first {
+  header delay: Duration ( on clock: QName )? "->" branch: Block
+  native morph.process.after v1
+}
+
+# Starts another process, for the same subject or for the path given.
+# With 'async' the caller goes on at once.
+kind call "Starts another process"
+  in process, parallel, for, choose, wait, after, collect, does {
+  header   process target: QName
+  body     inline
+  optional with input: Path
+  optional async
+  native   morph.process.call v1
+}
+
+# Calls an outside system through a port, with a time limit.
+kind invoke "Calls an outside system through a port"
+  in process, parallel, for, choose, wait, after, collect {
+  header port "(" adapter: Name ")" timeout limit: Duration
+  native morph.process.invoke v1
+}
+
+# Ends the process instance and withdraws every branch still running.
+# With a subject, the name is a terminal state of the subject's
+# lifecycle: the subject enters it as the process ends, or is already in
+# it. Steps say which transition they perform with 'moves a -> b', so
+# morph check knows where each 'end' stands.
+kind end "Ends the process instance"
+  in process, parallel, for, choose, wait, after, collect {
+  header state: Name
+  native morph.process.end v1
+}
+
+# A window over many events of one kind that match the instance: votes,
+# quotes, scorecards. It opens and closes on triggers, decides what to do
+# with late and repeated events, selects among what it kept, and goes on
+# with 'then', or with 'if none' when nothing arrived.
+#   collect Scorecard match application.id {
+#     open   at application.interviews_at
+#     close  when count >= 3 or after 5d
+#     keep   last per actor
+#     select all
+#     then   step debrief with selected
+#   }
+kind collect "A window over many matching events"
+  in process, parallel, for, choose, wait, after, collect {
+  header   collected: QName match key: Path
+  optional open trigger: window_trigger
+  optional close first: window_trigger ( or more: window_trigger )*
+  optional extend by: Duration when name: Name within window: Duration of close
+  optional late policy: late_policy
+  optional keep kept: keep_policy
+  optional select chosen: selection
+  optional price priced: selection
+  optional ties by order: earliest | latest field: Path
+  optional if none "->" branch: Block
+  optional then next: step
+  native   morph.process.collect v1
+}
+
+kind window_trigger "When a window opens or closes" {
+  bare
+  header   at time: Path
+  header   on first awaited: QName
+  header   on awaited: QName
+  header   after delay: Duration
+  header   when count ">=" n: Integer
+  header   when all voted
+  body     inline
+  optional of silence
+  native   morph.process.trigger v1
+}
+
+kind late_policy "What happens to an event that arrives after the close" {
+  bare
+  header accept within limit: Duration by valid_at
+  header reject
+  native morph.process.late v1
+}
+
+kind keep_policy "Which events of one actor a window keeps" {
+  bare
+  header all
+  header order: first | last per actor
+  native morph.process.keep v1
+}
+
+# A consensus requirement, named by its QName, selects by its own rule.
+kind selection "What a window selects from what it kept" {
+  bare
+  header first
+  header last
+  header all
+  header nth "(" n: Integer ")"
+  header max "(" field: Name ")"
+  header min "(" field: Name ")"
+  header second "(" field: Name ")"
+  header requirement: QName
+  native morph.process.selection v1
+}

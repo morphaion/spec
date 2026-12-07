@@ -1,0 +1,20 @@
+# Layer 3. Reasoning under uncertainty: competing explanations, weighed
+# by findings until one is chosen.
+
+module morph.inquiry layer 3 owner role(MorphMaintainer)
+
+# Competing assumptions on one request type: causes of a failure,
+# diagnoses, suspects. Findings that support or weaken a candidate,
+# candidates added later and the choice are events at run time.
+#   differential Cause for Encounter {
+#     candidates "Infection", "Drug reaction"
+#     exclusive
+#     chosen by  role(Physician)
+#   }
+kind differential "Competing explanations, weighed by findings" {
+  header   name: DeclName for subject: QName
+  many     candidates names: list of String
+  optional exclusive
+  optional chosen by deciders: list of Actor
+  native   morph.inquiry.differential v1
+}

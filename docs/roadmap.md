@@ -38,7 +38,7 @@
    - What did the system look like on a given date, as known at another date?
 3. **Prototype the core in Go:** primitives (with the event epoch and the total order of [`semantics.md`](semantics.md)), type system, state fold, a simple stratified Datalog evaluator, and one MCP adapter.
 4. **Parser and automatic tests:** a Morph lexer and parser in `core`, run on every example file, so that the grammar is checked by a machine and not only by review. The parser is the kernel plus a pattern matcher for kinds; the standard packages are read from their kind declarations.
-5. **Standard packages as Morph:** write each standard package as `kind` declarations (`packages/morph.*.morph`), and generate part D of the grammar from them, so there is one source for each kind.
+5. **Standard packages as Morph:** every standard package is written as `kind` declarations (`packages/morph.*.morph`, all eleven, and the kernel parser reads them). Still to do: generate part D of the grammar from them, so there is one source for each kind.
 6. **Sufficiency test, round 2:** the nine scenarios proposed by the technical review (bank transfer, production line, company merger, accounting correction, natural disaster, scientific experiment, auction, subscription, strategic goal), each with competency questions, expected answers and cases that must fail.
 7. **Writing:** a Medium series, starting with why changing systems need one formal model in the agent era, and the five pillars.
 8. **Name checks:** EUIPO, WIPO Global Brand Database (classes 9 and 42), TÜRKPATENT, domains (.com, .io, .ai, .dev), GitHub organization, social handles.

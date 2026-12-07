@@ -505,7 +505,9 @@ KindItem        ::= 'header' Pattern
                   | 'means' '{' Definition* '}'
 
 /* A pattern is a sequence of contextual keywords, literal symbols and
-   slots. A literal symbol is written as a string, so that the symbols of
+   slots. A keyword of a pattern may be a reserved word (not, or, none,
+   min, max, extend): where the pattern expects it, it is a keyword like
+   any other, and the kernel never stands at that place. A literal symbol is written as a string, so that the symbols of
    the pattern language itself stay apart. A group in parentheses is
    optional ('?'), repeated zero or more times ('*') or one or more times
    ('+'); a slot in a repeated group collects every value it matches:
@@ -516,6 +518,7 @@ Pattern         ::= PatternItem+
 
 PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
                   | Name                     /* a contextual keyword     */
+                  | Reserved                 /* a keyword, as above      */
                   | String                   /* a literal symbol: "->"   */
                   | '(' PatternItem+ ')' ( '?' | '*' | '+' )
                                              /* a group: optional, or repeated */
@@ -524,9 +527,17 @@ PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
    of a given type, a choice of words, or a list of one of these, written
    with commas. The categories are Name, QName, Path, Expr, Actor,
    Duration, Number, Integer, Percent, Money, String, Version, RequestId
-   and Block. A Block is one nested instance, or several inside '{ … }'.
-   Any other name is a type: the slot takes a QName that must resolve to
-   a definition or instance of that type. A choice of words has at least
+   and Block. Number, Integer, Percent and Money take a leading '-'
+   (range -40 to 40).
+   A Block is one nested instance, or several inside '{ … }' in sequence;
+   its instances are the kinds placed in the kind that declares the slot,
+   and never that kind's clauses, so a block may hold a kind whose name a
+   clause also starts with.
+   A kind as the type takes an instance of that kind, written in place: a
+   bare kind without its name (states: list of lifecycle_state), any
+   other with it (then next: step reads 'then step debrief'). Any other
+   name is a type: the slot takes a QName that must resolve to a
+   definition or instance of that type. A choice of words has at least
    two words: start: running | stopped. A label is a name, so it is
    never a reserved word. */
 Slot            ::= ( 'list' 'of' )? QName ( '|' QName )*
@@ -572,7 +583,9 @@ Extension       ::= Instance
    ===================================================================== */
 
 /* The packages that ship with Morph, by layer, each with the kinds it
-   declares. A file imports the ones it uses:
+   declares. Each is written as kind declarations in packages/, which are
+   the source; the rules below show the syntax its instances take. A file
+   imports the ones it uses:
      import morph.lifecycle
      import morph.process                                               */
 

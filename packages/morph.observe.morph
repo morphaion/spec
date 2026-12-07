@@ -1,0 +1,36 @@
+# Layer 3. Values from outside the model (model 6.5, semantics 2.5).
+
+module morph.observe layer 3 owner role(MorphMaintainer)
+
+# Observed: a measurement taken through an observation port. Computed: a
+# named, versioned function of the entity's own values, supplied by an
+# adapter; each value is recorded with its inputs and never recomputed by
+# the model, and a value whose inputs changed is unknown until it is
+# recomputed. A range bounds the value in the consistency check; within
+# it, a metric is a free variable.
+#   metric error_rate on Service from port(Monitoring)
+#     query "rate(http_errors[5m])" unit % every 1m
+#   metric bsa on Patient computed by port(ClinicalCalc)
+#     function "mosteller" from weight, height unit m2 range 0.2 to 3.5
+kind metric "A value from outside the model" {
+  header   name: DeclName on subject: QName source: metric_source
+  body     inline
+  optional unit measure: metric_unit
+  optional range low: Number to high: Number
+  optional every interval: Duration
+  native   morph.observe.metric v2
+}
+
+kind metric_source "Where a metric's values come from" {
+  bare
+  header from port "(" adapter: Name ")" query text: String
+  header computed by port "(" adapter: Name ")" function name: String from inputs: list of Path
+  native morph.observe.source v2
+}
+
+kind metric_unit "The unit of a metric's values" {
+  bare
+  header name: Name
+  header "%"
+  native morph.observe.unit v1
+}
