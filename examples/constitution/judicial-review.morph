@@ -2,6 +2,10 @@
 
 module valdoria
 
+import morph.lifecycle
+import morph.enum
+import morph.process
+
 type ReviewPetition : Request {
   norm:       Norm
   against:    Norm                       # the constitutional norm invoked

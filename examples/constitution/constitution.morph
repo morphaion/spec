@@ -13,6 +13,12 @@
 
 module valdoria
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.governance
+import morph.privacy
+
 type Citizen : Actor {
   name:        Text    personal
   nationality: enum { valdorian, foreign }

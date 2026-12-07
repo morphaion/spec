@@ -6,6 +6,8 @@
 
 module iso27001
 
+import morph.rules
+
 requirement A_5_3 on Organization {
   because "Conflicting duties are kept apart"
   source  standard("ISO/IEC 27001:2022", "A.5.3")

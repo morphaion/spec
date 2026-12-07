@@ -14,6 +14,9 @@
 
 module vessel
 
+import morph.enum
+import morph.rules
+
 enum Element { H, Cl }
 
 # A species is a kind of molecule or radical. Its amount in the vessel is

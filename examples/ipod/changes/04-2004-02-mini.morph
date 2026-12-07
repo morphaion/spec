@@ -3,6 +3,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-4 "A smaller line with a click wheel" {
   goal     GOAL-2
   affects  Input, Line

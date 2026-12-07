@@ -10,6 +10,15 @@
 
 module delivery
 
+import morph.lifecycle
+import morph.enum
+import morph.tags
+import morph.rules
+import morph.governance
+import morph.process
+import morph.time
+import morph.observe
+
 type Service : Component {
   tier: enum { critical, standard, internal }
 }

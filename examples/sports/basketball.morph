@@ -4,6 +4,12 @@
 
 module basketball
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.process
+import morph.time
+
 type Team : Actor { }
 type Player : Actor {
   team:   Team

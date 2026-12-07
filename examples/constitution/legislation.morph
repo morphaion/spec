@@ -2,6 +2,10 @@
 
 module valdoria
 
+import morph.lifecycle
+import morph.rules
+import morph.process
+
 type Bill : Request {
   text:      MorphFile               # the law itself, as Morph definitions
   sponsors:  Member

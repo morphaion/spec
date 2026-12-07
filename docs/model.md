@@ -68,6 +68,8 @@ Types are defined and revised through events (`TypeDefined`, `TypeRevised`), so 
 
 The system starts from a tiny seed: the `Type` type, the `Actor` type and one system actor. Everything else, including the eleven standard concepts, their lifecycles and the policy axioms (section 5), is loaded as events from that system actor into the `morphaion` module. The standard concepts and the policies are data, not code, so they can change like any other definition.
 
+The Morph language follows the same principle (see [`language.md`](language.md), section 2.1). Its kernel is small and fixed; every other construct, such as a lifecycle, a process or a clock, is a *kind*: a type whose instances are written as code. Kinds are declared in packages (`morph.lifecycle`, `morph.process`, …), loaded like any other definition and imported only by the models that use them. A kind adds a way of writing, never a concept: its instances are entities and events of the model.
+
 ## 4. Standard library: eleven concepts
 
 | Concept | What it is | Primitive |

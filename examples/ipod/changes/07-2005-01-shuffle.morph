@@ -2,6 +2,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-7 "A cheap player without a screen" {
   goal     GOAL-2
   affects  Screen, Line

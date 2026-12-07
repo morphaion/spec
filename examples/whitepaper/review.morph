@@ -2,6 +2,10 @@
 
 module whitepaper
 
+import morph.lifecycle
+import morph.enum
+import morph.governance
+
 # The technical review of 2026-12-07, as a review: findings are Issues
 # on the paper, each resolved by a revision request. Priorities and
 # resolutions as recorded in docs/reviews/2026-12-07-technical-review.md.

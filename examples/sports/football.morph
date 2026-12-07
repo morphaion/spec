@@ -6,6 +6,11 @@
 
 module football
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.process
+
 type Team : Actor { }
 type Player : Actor {
   team:   Team

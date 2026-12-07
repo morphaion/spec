@@ -2,7 +2,7 @@
 
 Design draft, version 0.1. Status: proposal.
 
-Morph is the language for writing Morphaion definitions as code: types, rules, requirements, processes, boards and change requests. Its goal is to describe processes mathematically and to manage them from that same description. Every construct has a formal meaning (section 8); a compiler checks a set of `.morph` files against the model, verifies properties such as process soundness, and turns them into the model's own events. Nothing in Morph adds new concepts; it is a writing surface for the concepts in [`model.md`](model.md). What the constructs mean in detail (event order, evaluation, concurrency, outcomes) is fixed in [`semantics.md`](semantics.md).
+Morph is the language for writing Morphaion definitions as code: types, rules, requirements, processes, boards and change requests. Its goal is to describe processes mathematically and to manage them from that same description. Every construct has a formal meaning (section 8); a compiler checks a set of `.morph` files against the model, verifies properties such as process soundness, and turns them into the model's own events. Nothing in Morph adds new concepts; it is a writing surface for the concepts in [`model.md`](model.md). The language is layered: a small kernel, and packages on top that a model imports only when it needs them (section 2.1). What the constructs mean in detail (event order, evaluation, concurrency, outcomes) is fixed in [`semantics.md`](semantics.md).
 
 > Morphaion as code: define the system the way infrastructure is defined with Terraform and policy with Rego.
 
@@ -22,6 +22,147 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 5. **Names in any language.** Everything the modeller names (types, fields, states, steps, tags, roles, rules, processes) may be written in any language and script, so a model can use the vocabulary of the business it describes. See section 5.1.
 6. **One way to say a thing.** A canonical formatter (`morph fmt`) fixes layout, so diffs show only meaning.
 7. **Definitions are code, running work is data.** Types, rules, processes and boards are written in Morph. Individual orders, claims or votes are events; Morph only renders them for reading.
+8. **A small kernel, the rest on demand.** The kernel has six definitions. Every other construct is a *kind* that a package declares and a file imports. A todo list needs the kernel and one package; the life of a physical product takes a few more. The language grows by new packages, written in Morph, never by a larger kernel.
+
+### 2.1 Layers: a kernel and packages
+
+The model keeps a tiny seed and loads everything else as data (model section 3). The language does the same.
+
+| Layer | Contents | What it is enough for |
+|---|---|---|
+| 0, kernel | `module`, `import`, `type`, `extend`, `event`, `rule` (`when`, `require`, `because`), `derive`, `kind`; fields, expressions, units, names and their origins | Types, events and rules |
+| 1, basics | `morph.lifecycle` (lifecycle, transition, guard, migrate), `morph.enum` | A todo list, an issue tracker |
+| 2, organization | `morph.tags`, `morph.rules` (requirement, invariant, exclude, precedence, waivers), `morph.governance` (board, request, expects, assumes), `morph.vocabulary` (relate), `morph.privacy` (personal, visible to, sealed) | Teams, policies, standards, consensus |
+| 3, operations | `morph.process` (process and flow), `morph.time` (calendar, schedule, clock), `morph.observe` (metric), `morph.inquiry` (differential) | Long-running processes, physical products, operations |
+
+A package uses only packages of its own layer or a lower one. The standard concepts (`Actor`, `Request`, `Component`, …) are not packages: they are types of the model, present in every model. Packages add ways of writing, not concepts. The code in sections 3 and 4 leaves out its import lines; the table says which package each construct comes from.
+
+**A todo list** is the kernel and one package:
+
+```
+import morph.lifecycle
+
+type Task {
+  title: Text
+  lifecycle todo -> doing -> done
+}
+```
+
+**An issue tracker** adds an enumeration and a rule:
+
+```
+import morph.lifecycle
+import morph.enum
+
+type Issue : Request {
+  title:    Text
+  severity: enum { minor, major, critical }
+  assignee: Actor
+  lifecycle open -> in_progress -> resolved -> closed
+}
+
+rule CriticalIsAssigned on Issue {
+  when    severity = critical
+  require assignee != none
+  because "Nobody may wait on a critical issue that no one owns"
+}
+```
+
+**The life of a physical product** takes time and measurements as well:
+
+```
+import morph.lifecycle
+import morph.time
+import morph.observe
+
+event Started { pump: Pump }
+event Stopped { pump: Pump }
+
+type Pump : Component {
+  serial: Text
+  lifecycle designed -> built -> installed -> in_service -> retired
+}
+
+clock running_hours for Pump {
+  initially stopped
+  runs on Started
+  stops on Stopped
+}
+
+metric vibration on Pump from port(Telemetry) query "vibration_rms" unit mm_s every 1m
+
+rule Smooth on Pump {
+  require vibration < 7 for 1h
+  because "Bearings wear out fast above 7 mm/s"
+}
+```
+
+When maintenance becomes a managed procedure, `morph.process` comes in the same way, and nothing already written changes.
+
+**The system brings packages when they are needed.** Imports are always written in the file, so a reader sees at once what a file is built from, but nobody has to write them by hand. A file that uses a kind it has not imported fails `morph check`, which names the package that declares it; `morph fmt` adds the import:
+
+```
+$ morph check pumps.morph
+pumps.morph:11: 'clock' is not imported. It is declared by morph.time (layer 3).
+$ morph fmt pumps.morph
+pumps.morph: added import morph.time
+```
+
+An agent writing Morph does the same: it writes what it means, and the toolchain completes the imports. A package the engine cannot run (section 2.2, `native`) is refused at this point, not at run time.
+
+### 2.2 Kinds: how the language grows
+
+A package is a module that declares kinds. A kind is a type whose instances are written as code: its patterns say how an instance is written, and the parts it has (its *slots*) are the fields of that type. The standard packages are written this way, and so can any organization or community write its own. This is `clock` from `morph.time`:
+
+```
+module morph.time
+
+kind clock "Time that runs only while something is going on" {
+  header   name: Name for subject: QName
+  once     initially start: running | stopped
+  many     runs on events: list of QName
+  many     stops on events: list of QName
+  many     resets on events: list of QName
+  optional in calendar: QName
+  native   morph.time.clock v1
+}
+```
+
+A kind gets its meaning in one of two ways:
+
+- **`native`**: an engine capability, named and versioned. Lifecycles, processes, clocks, calendars and metrics need the run time, so their meaning lives in the engine. Importing a package whose capability the engine does not offer fails `morph check`.
+- **`means`**: kernel definitions in which the slots appear by their labels. An instance is replaced by those definitions. An organization can capture its own recurring shape this way, without waiting for a new version of the language:
+
+```
+module acme.service
+import morph.lifecycle
+
+kind sla "A promise to pick up new work within a time" {
+  header   name: Name on subject: Type
+  once     respond within limit: Duration
+  means {
+    rule name on subject {
+      require owner != none within limit of submitted
+      because "Service level agreement"
+    }
+  }
+}
+```
+
+```
+import acme.service
+
+sla FirstResponse on Ticket { respond within 4h }
+```
+
+What keeps growth safe:
+
+- **The kernel does not grow.** A package never adds a reserved word; every keyword of a kind is contextual, so a field may still be called `clock`.
+- **Parsing stays simple.** Imports come first, so the parser knows every kind before it reads a definition. `morph check` proves that each package keeps the grammar LL(2) and that no two kinds placed at the same point start alike. When two packages declare the same kind name, the file writes it in full (`time.clock`).
+- **Checks stay decidable.** `means` expands only into kernel definitions and into instances nested in the instance, which are smaller, so expansion always ends and the result is total like the kernel. There are still no loops and no user-defined functions (principles 1 and 2). `morph check` checks the expansion like code written by hand and reports errors at the instance.
+- **Kinds have a history.** A kind is a definition like any other: it has an owner, versions and a history, and changing it is a request. Every instance written against an earlier version keeps the meaning it had.
+
+The full rules are in the grammar, part C; the standard packages are in part D.
 
 ## 3. A tour
 
@@ -30,6 +171,8 @@ Morph is the language for writing Morphaion definitions as code: types, rules, r
 Someone is sad. Someone else tells a joke. Each liked joke lifts their mood one step: from sad to a smile, from a smile to laughter.
 
 ```
+import morph.lifecycle
+
 type Person : Actor {
   mood: lifecycle 😢 -> 🙂 -> 😄
 }
@@ -707,22 +850,20 @@ The constructs cover the most used patterns from the Workflow Patterns catalogue
 
 ## 5. Grammar
 
-The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so that railroad diagrams can be generated from it. It has two parts: the syntax, which works on tokens, and the lexical grammar, which defines the tokens (names, numbers, money, durations, versions, strings). The outline:
+The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so that railroad diagrams can be generated from it. It has four parts, in layers: the kernel syntax (A), the lexical grammar that defines the tokens (B), how a kind is declared and how its instances are written (C), and the standard packages, layer by layer (D). The outline of the kernel:
 
 ```
 File        ::= LanguageVersion? ModuleDecl? Import* Definition*
-Definition  ::= 'internal'? ( TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
-              | RuleDef | RequirementDef | InvariantDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
-              | ProcessDef | BoardDef | RequestDef | DeriveDef | RelateDef )
-Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | expects | assumes
-Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke | End
+Definition  ::= 'internal'? ( TypeDef | ExtendDef | EventDef | RuleDef | DeriveDef | KindDef | Instance )
+Member      ::= Field | Extension
+Extension   ::= Instance            # an instance of an imported kind placed here
 Expr        ::= AndExpr ( 'or' AndExpr )*
 ```
 
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words.** Only the words that start a definition (`module`, `import`, `type`, `extend`, `event`, `rule`, `relate`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
+- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 
@@ -859,7 +1000,7 @@ Every merge and split has a valid time, so `morph render --at 2025-03-01` shows 
 
 Nothing is fixed for ever, including Morph and the rules of Morphaion itself.
 
-**The language has versions.** A file may start with the version it is written in:
+**The language has versions, and so does each package.** The kernel changes rarely; packages change more often, each with its own versions and owner, so a new kind or a revised one never needs a new language version. A file may start with the version of the kernel it is written in:
 
 ```
 morph v0.2
@@ -888,8 +1029,8 @@ An organization changes a policy the way it changes anything else: a request wit
 
 | Command | What it does |
 |---|---|
-| `morph fmt` | Formats files canonically |
-| `morph check` | Parses, resolves names and types, finds unreachable rules, and finds groups of rules that cannot hold together, naming the rules that cause each and how precedence resolves it |
+| `morph fmt` | Formats files canonically, and adds the imports a file needs and removes those it does not use |
+| `morph check` | Parses, resolves names and types (naming the package that declares a kind a file uses without importing it), checks that imported packages keep the grammar unambiguous, finds unreachable rules, and finds groups of rules that cannot hold together, naming the rules that cause each and how precedence resolves it |
 | `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks, rule conflicts added and removed |
 | `morph apply` | Opens a type-change Request with the plan attached; after approval, records the change as one atomic event group |
 | `morph render` | Writes a slice of the current model as Morph, for review or as agent context. `--at <time>` renders the model as it stood at that moment, `--as-known-at <time>` as it was known then |
@@ -1030,6 +1171,7 @@ Beyond single requirements, the same checks used for any model apply across the 
 ## 10. Open questions
 
 - **Name and extension:** `Morph` and `.morph` are working names.
+- **Package versions and sources:** how a file pins a package version (`import morph.time v2`?), and where packages from outside the standard set come from (a registry, a repository path as in Go modules, or the model itself, since kinds are definitions in it).
 - **Expression library:** which built-in functions ship first (`approvals`, `tests.pass`, `contract.unchanged`, …), and how verification adapters register new ones.
 - **Overrides across modules:** whether, and how, a team may tighten or relax a rule owned by another module.
 - **Units:** money with currency conversion, and physical units beyond time and money.

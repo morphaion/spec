@@ -3,6 +3,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-12 "A shuffle driven from the headphone cable" {
   goal     GOAL-2
   affects  Input, Line

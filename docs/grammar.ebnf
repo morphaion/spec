@@ -1,6 +1,6 @@
 /*
   The Morph grammar
-  Version 0.1, draft. Companion to docs/language.md.
+  Version 0.2, draft. Companion to docs/language.md.
 
   Notation: W3C EBNF, as used in the XML 1.0 specification.
     A ::= B C       A is B followed by C
@@ -15,21 +15,48 @@
   The file is written so that railroad-diagram tools that read W3C EBNF
   can render it directly.
 
+  Morph is layered: a small fixed kernel, and packages on top of it that
+  a model takes only when it needs them. A todo list needs the kernel and
+  one package; the life of a physical product takes a few more.
+
+    Layer 0  kernel        part A: module, import, type, extend, event,
+                           rule, derive, kind, expressions
+    Layer 1  basics        morph.lifecycle, morph.enum
+    Layer 2  organization  morph.tags, morph.rules, morph.governance,
+                           morph.vocabulary, morph.privacy
+    Layer 3  operations    morph.process, morph.time, morph.observe,
+                           morph.inquiry
+
+  A package uses only packages of its own layer or a lower one. Anyone
+  can write further packages in the same way, on any layer above 0.
+
+  Parts of this file:
+    A. Kernel syntax       what every file can use without an import
+    B. Lexical grammar     the tokens
+    C. Kinds               how a package adds a construct, and how an
+                           instance of a kind is written
+    D. Standard packages   the syntax of the kinds that ship with Morph,
+                           by layer
+
   Reading conventions:
-    - Rules in part A (syntax) work on tokens. Whitespace, line breaks and
-      comments may appear between any two tokens and carry no meaning.
+    - Rules in parts A, C and D work on tokens. Whitespace, line breaks
+      and comments may appear between any two tokens and carry no meaning.
     - Rules in part B (lexical) define the tokens.
-    - Keywords are either reserved (section B.6) or contextual. A contextual
-      keyword such as 'by', 'when' or 'close' is a keyword only where a rule
-      below expects it; anywhere else the same word is an ordinary name, so
-      a field may be called 'by' or 'close'.
+    - Keywords are either reserved (section B.6) or contextual. Only the
+      kernel reserves words. Every keyword of a kind is contextual: it is
+      a keyword only where the kind expects it; anywhere else the same
+      word is an ordinary name, so a field may be called 'by' or 'clock'.
     - The grammar is LL(2): two tokens of lookahead are enough everywhere.
-      The places that need the second token are marked "LL(2)".
+      The places that need the second token are marked "LL(2)". A package
+      whose kinds would break this fails morph check (section C.2).
+    - Part D is written as EBNF for readers and diagram tools. A rule in
+      part D is exactly the patterns of the kind that the package declares
+      (section C.1); the two never differ.
 */
 
 
 /* =====================================================================
-   A. SYNTAX
+   A. KERNEL SYNTAX (layer 0)
    ===================================================================== */
 
 /* ---------- A.1 Files ---------- */
@@ -46,37 +73,33 @@ LanguageVersion ::= 'morph' Version
 ModuleDecl      ::= 'module' QName Origin? ( 'owner' Actor )?
 
 /* import billing                    then billing.Invoice
-   import billing.Invoice as Bill   then Bill */
+   import billing.Invoice as Bill   then Bill
+   import morph.time                 then the kinds calendar, schedule and
+                                     clock can be written in this file
+   Imports are per file and always written in the file: no package is in
+   scope unless the file imports it. The toolchain writes them: when a
+   file uses a kind it has not imported, morph check names the package
+   that declares it and morph fmt adds the import. */
 Import          ::= 'import' QName ( 'as' Name )?
 
 /* A name qualified by its module. Inside a module, its own names need no
    qualifier. */
 QName           ::= Name ( '.' Name )*
 
-/* 'internal' definitions are visible only inside their own module. */
+/* 'internal' definitions are visible only inside their own module.
+   The kernel has six definitions.
+   LL(2): 'kind' followed by a name starts a KindDef; 'internal' followed
+   by a definition marks it internal. Everything else is an instance of a
+   kind that an imported package declares (part C). */
 Definition      ::= 'internal'? DefinitionBody
 
 DefinitionBody  ::= TypeDef
                   | ExtendDef
                   | EventDef
-                  | EnumDef
-                  | NamespaceDef
-                  | TagDef
                   | RuleDef
-                  | RequirementDef
-                  | InvariantDef
-                  | PrecedenceDef
-                  | ExcludeDef
-                  | MetricDef
-                  | CalendarDef
-                  | ScheduleDef
-                  | ClockDef
-                  | DifferentialDef
-                  | ProcessDef
-                  | BoardDef
-                  | RequestDef
                   | DeriveDef
-                  | RelateDef
+                  | KindDef
+                  | Instance
 
 
 /* ---------- A.2 Declared names ---------- */
@@ -97,180 +120,55 @@ Origin          ::= 'renamed' 'from' QName
                   | 'merged' 'from' '[' QName ( ',' QName )+ ']'
                   | 'split' 'from' QName ( 'where' Expr )?
 
-/* How a name in one module relates to a name in another. */
-RelateDef       ::= 'relate' QName 'to' QName
-                    'as' ( 'same' | 'narrower' | 'broader' | 'overlapping' | 'different' )
-                    'because' String
 
 
 /* ---------- A.3 Types and their parts ---------- */
 
 /* A type is declared exactly once, with 'type'. Any number of 'extend'
    blocks, in any file, add members to it. The compiler merges all parts:
-   members are united and guards are joined with 'and'. */
-/* The optional string says what the name means in this module. */
-TypeDef         ::= 'type' DeclName String? ( ':' QName )? Visibility? '{' Member* '}'
+   members are united and conditions are joined with 'and'.
+   The optional string says what the name means in this module.
+   An Extension is an instance of an imported kind placed at that point
+   (section C.1): a 'visible to' in a type header, a 'lifecycle' or a
+   'transition' among the members, 'personal' after a field. */
+TypeDef         ::= 'type' DeclName String? ( ':' QName )? Extension* '{' Member* '}'
 
 ExtendDef       ::= 'extend' QName '{' Member* '}'
 
+/* LL(2): a member that starts with a kind's name is a field when the
+   next token is ':'. A field with a kind's name may not carry an alias
+   or an origin, so the second token always decides. */
 Member          ::= Field
-                  | LifecycleChain
-                  | Transition
-                  | Guard
-                  | Migrate
-                  | 'expects' ExprList            /* outcome template, per instance */
-                  | 'assumes' Assumption ( ',' Assumption )*
+                  | Extension
 
-/* A field may hold personal data, which is stored apart from events and
-   can be erased, and may be readable only by some roles. Visibility of a
-   whole type is written in its header, so a 'visible to' after a field
-   always belongs to that field.
-   LL(2): a member that starts with 'lifecycle', 'expects', 'assumes',
-   'transition', 'guard' or 'migrate' is a field when the next token is
-   ':'. A field with one of these six names may not carry an alias or an
-   origin, so the second token always decides. */
-Field           ::= DeclName ':' FieldType FieldModifier*
+Field           ::= DeclName ':' FieldType Extension*
 
-FieldModifier   ::= 'personal'
-                  | Visibility
-
-Visibility      ::= 'visible' 'to' Actor ( ',' Actor )*
-
+/* 'open' allows untyped key-value pairs that rules cannot depend on. */
 FieldType       ::= TypeRef
-                  | 'enum' '{' DeclName ( ',' DeclName )* '}'
                   | 'open'
-                  | LifecycleChain
+                  | Extension
 
 TypeRef         ::= QName
                   | ( 'set' | 'list' ) 'of' QName
 
-/* The first state is the initial state. Each arrow is an allowed
-   transition. An unnamed lifecycle is a member; a named one is a field:
-     lifecycle draft -> ready
-     mood: lifecycle 😢 -> 🙂 -> 😄 */
-LifecycleChain  ::= 'lifecycle' DeclName ( '->' DeclName )*
 
-/* A chain of more than two states means one step per trigger:
-     transition 😢 -> 🙂 -> 😄 on 👍 */
-Transition      ::= 'transition' StateChain TransitionBody
+/* ---------- A.4 Events ---------- */
 
-StateChain      ::= Name '->' Name ( '->' Name )*
-
-TransitionBody  ::= 'on' QName ( 'where' Expr )?
-                  | 'after' Duration
-                  | '{' TransitionClause* '}'
-
-TransitionClause::= 'by' Actor ( ',' Actor )*
-                  | 'requires' ExprList
-                  | 'when' Expr
-
-/* Adds a condition to every transition of the named lifecycle, wherever
-   that transition is declared. */
-Guard           ::= 'guard' Name 'where' Expr
-
-/* How existing instances enter a new revision. Only needed when the
-   default (a new lifecycle starts at its first state) is not right. */
-Migrate         ::= 'migrate' 'from' Version '{' MigrateStatement* '}'
-
-MigrateStatement::= Path '=' Expr                       /* set a value      */
-                  | Name '->' Name                      /* map a state      */
-                  | 'open' Name 'finish' 'on' Version   /* keep old version */
+EventDef        ::= 'event' DeclName Extension* '{' Field* '}'
 
 
-/* ---------- A.4 Events and enumerations ---------- */
+/* ---------- A.5 Rules and derivations ---------- */
 
-/* A sealed event is recorded at once, but its payload is hidden until the
-   condition holds. 'reader' in the condition is the actor who reads. */
-EventDef        ::= 'event' DeclName Sealed? '{' Field* '}'
-
-Sealed          ::= 'sealed' 'until' Expr ( Visibility )?
-
-EnumDef         ::= 'enum' DeclName '{' DeclName ( ',' DeclName )* '}'
-
-
-/* ---------- A.5 Vocabulary: namespaces and tags ---------- */
-
-NamespaceDef    ::= 'namespace' DeclName 'single'?
-
-TagDef          ::= 'tag' DeclName String? '{' TagClause* '}'
-
-TagClause       ::= 'namespace' QName
-                  | 'broader' QName ( ',' QName )*
-                  | 'synonyms' String ( ',' String )*
-                  | 'owner' Actor
-                  | 'deprecated' ( 'replaced_by' QName )?
-
-
-/* ---------- A.6 Rules, requirements and derivations ---------- */
-
-/* 'satisfies' links a concrete rule to the requirements it implements,
-   for example an organization's reading of a clause of a standard. */
-RuleDef         ::= 'rule' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
-
-RequirementDef  ::= 'requirement' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
-
-/* An invariant is preventive: it is checked when events are committed,
-   and a group that would break it is rejected. A rule or requirement is
-   detective: it is checked after the fact and raises an issue. */
-InvariantDef    ::= 'invariant' DeclName 'on' Scope '{' RuleClause* '}'
-
-Satisfies       ::= 'satisfies' QName ( ',' QName )*
-
-/* A decision that a requirement does not apply, with its reason. */
-ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
-
-Scope           ::= QName ( 'tagged' QName ( ',' QName )* )?
+/* A rule is detective: it is evaluated against the state and raises an
+   issue when it does not hold. Packages add clauses (for example
+   'waivable by' from morph.rules) and header parts (for example
+   'tagged' from morph.tags). */
+RuleDef         ::= 'rule' DeclName 'on' QName Extension* '{' RuleClause* '}'
 
 RuleClause      ::= 'when' Expr
                   | 'require' Expr
                   | 'because' String
-                  | 'source' Expr
-                  | 'waivable' 'by' Actor ( ',' Actor )*
-                  | 'rank' Name
-                  | 'prevails' 'over' QName ( ',' QName )*
-
-/* How rules outrank each other when they conflict. Ranks are listed from
-   highest to lowest; 'then' adds specificity and recency, in the order
-   written. A rank name resolves to the precedence that declares it. */
-PrecedenceDef   ::= 'precedence' DeclName '{' 'ranks' Name ( '>' Name )*
-                    ( 'then' ( 'specific' | 'later' ) )* '}'
-
-/* A measurement taken through an observation port. */
-MetricDef       ::= 'metric' DeclName 'on' QName 'from' 'port' '(' Name ')'
-                    'query' String ( 'unit' ( Name | '%' ) )? ( 'every' Duration )?
-
-/* Working hours, holidays and freeze periods, in one time zone. The
-   strings use a small fixed format, for example "Mon-Fri 09:00-17:00",
-   "2026-12-20..2027-01-05" or "Fri 16:00-24:00". */
-CalendarDef     ::= 'calendar' DeclName '{' CalendarClause* '}'
-
-CalendarClause  ::= 'zone' String
-                  | 'working' String ( ',' String )*
-                  | 'holidays' String
-                  | 'freeze' String ( ',' String )*
-
-/* Who holds a role when. Overrides are recorded as events. */
-ScheduleDef     ::= 'schedule' DeclName 'for' Actor
-                    'rotates' '[' Actor ( ',' Actor )* ']'
-                    'every' Duration 'starting' String ( 'in' QName )?
-
-/* Time that runs only while something is going on. Durations are
-   counted on it with 'on', as on a calendar with 'in'. */
-ClockDef        ::= 'clock' DeclName 'for' QName '{' ClockClause* '}'
-
-ClockClause     ::= 'initially' ( 'running' | 'stopped' )
-                  | 'runs' 'on' QName ( ',' QName )*
-                  | 'stops' 'on' QName ( ',' QName )*
-                  | 'resets' 'on' QName ( ',' QName )*
-                  | 'in' QName
-
-/* Competing assumptions on one request type. Findings, added candidates
-   and the choice are events at run time. */
-DifferentialDef ::= 'differential' DeclName 'for' QName '{' DifferentialClause* '}'
-
-DifferentialClause ::= 'candidates' String ( ',' String )*
-                  | 'exclusive'
-                  | 'chosen' 'by' Actor ( ',' Actor )*
+                  | Extension
 
 /* A Datalog-style derived relation. A parameter without a type is a
    constant, as in: derive tagged(c: Component, high_risk) { ... } */
@@ -279,141 +177,7 @@ DeriveDef       ::= 'derive' DeclName '(' Param ( ',' Param )* ')' '{' Expr '}'
 Param           ::= Name ( ':' QName )?
 
 
-/* ---------- A.7 Processes ---------- */
-
-/* A process runs for one type with a lifecycle, usually a request type:
-   its subject. Without 'for', a process has no subject; its 'end' names
-   are results of the instance only. */
-ProcessDef      ::= 'process' DeclName Version ( 'for' QName )? '{' ProcessItem* '}'
-
-ProcessItem     ::= Flow
-                  | Migrate
-                  | Compensate
-
-Flow            ::= Step
-                  | Parallel
-                  | Choose
-                  | Wait
-                  | First
-                  | Collect
-                  | ForEach
-                  | SubProcess
-                  | Invoke
-                  | End
-
-Step            ::= 'step' DeclName StepClause* 'irreversible'?
-
-/* A step's own guard is 'only if', so that a 'when' inside a choose always
-   starts the next branch. */
-StepClause      ::= 'by' Actor ( ',' Actor )*
-                  | 'only' 'if' Expr
-                  | 'requires' ExprList
-                  | 'with' 'selected'
-                  | 'moves' Name '->' Name       /* the subject's transition on completion */
-                  | Satisfies                   /* rules this step implements */
-                  | 'records' QName ( ',' QName )* /* evidence events it records */
-
-Parallel        ::= 'parallel' '{' Flow* '}' Join+
-
-/* LL(2): 'for' 'each' starts a loop; 'for' followed by a duration ends
-   the preceding expression (see Temporal). */
-ForEach         ::= 'for' 'each' Name 'in' Path '{' Flow* '}' Join+
-
-/* Several joins may watch the same branches:
-     join at least 1 then step partial_ship
-     join all        then step final_ship */
-Join            ::= 'join' JoinKind ( 'then' Step )?
-
-JoinKind        ::= 'all'
-                  | 'any'
-                  | 'at' 'least' Integer
-
-/* A branch is one flow, or a block of flows run in sequence. */
-Branch          ::= Flow
-                  | '{' Flow* '}'
-
-/* Ends the process instance and withdraws every branch still running.
-   With a subject, the name is a terminal state of the subject's
-   lifecycle: the subject enters it as the process ends, or is already in
-   it. Steps say which transition they perform with 'moves a -> b', so
-   morph check knows where each 'end' stands. */
-End             ::= 'end' Name
-
-Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Branch )? '}'
-
-ChooseBranch    ::= 'when' Expr '->' Branch
-
-Wait            ::= WaitHead ( 'within' Duration 'else' Branch )?
-
-WaitHead        ::= 'wait' QName 'match' Path
-
-First           ::= 'first' '{' FirstBranch+ '}'
-
-FirstBranch     ::= ( WaitHead | 'after' Duration ( 'on' QName )? ) '->' Branch
-
-SubProcess      ::= 'call' 'process' QName ( 'with' Path )? 'async'?
-
-Invoke          ::= 'invoke' 'port' '(' Name ')' 'timeout' Duration
-
-Compensate      ::= 'on' 'failure' 'compensate' '{' Step* '}'
-
-
-/* ---------- A.8 Collection windows ---------- */
-
-Collect         ::= 'collect' QName 'match' Path '{' WindowClause* '}'
-
-WindowClause    ::= 'open' Trigger
-                  | 'close' Trigger ( 'or' Trigger )*
-                  | 'extend' Duration 'when' Name 'within' Duration 'of' 'close'
-                  | 'late' ( 'accept' 'within' Duration 'by' 'valid_at' | 'reject' )
-                  | 'keep' ( 'all' | ( 'first' | 'last' ) 'per' 'actor' )
-                  | 'select' Selection
-                  | 'price' Selection
-                  | 'ties' 'by' ( 'earliest' | 'latest' ) Path
-                  | 'if' 'none' '->' Branch
-                  | 'then' Step
-
-Trigger         ::= 'at' Path
-                  | 'on' 'first'? QName
-                  | 'after' Duration ( 'of' 'silence' )?
-                  | 'when' 'count' '>=' Integer
-                  | 'when' 'all' 'voted'
-
-Selection       ::= 'first'
-                  | 'last'
-                  | 'all'
-                  | 'nth' '(' Integer ')'
-                  | ( 'max' | 'min' | 'second' ) '(' Name ')'
-                  | QName         /* a consensus requirement */
-
-
-/* ---------- A.9 Boards and change requests ---------- */
-
-BoardDef        ::= 'board' DeclName '{' BoardClause* '}'
-
-BoardClause     ::= 'members' '[' Actor ( ',' Actor )* ']'
-                  | 'quorum' Integer
-                  | 'veto' Actor ( ',' Actor )*
-                  | 'humans' 'at' 'least' Integer
-                  | 'agents' ( 'advisory' | 'voting' )
-
-RequestDef      ::= 'request' RequestId String '{' RequestClause* '}'
-
-/* How an assumption is tested decides what a missed outcome means for it:
-   without a comparison a miss leaves it inconclusive. */
-Assumption      ::= String ( 'tested' 'against' ( 'baseline' | 'control' '(' Path ')' ) )?
-
-/* 'must': completion requirements, checked before the request is done.
-   'expects': outcome requirements, measured after it is done; they never
-   block completion. 'assumes': what the request rests on, confirmed or
-   refuted when the outcome window closes. */
-RequestClause   ::= 'goal' Name
-                  | 'affects' Path ( ',' Path )*
-                  | 'must' ExprList
-                  | 'expects' ExprList
-                  | 'assumes' Assumption ( ',' Assumption )*
-                  | 'owner' Actor
-                  | 'reviewer' Actor ( ',' Actor )*
+/* ---------- A.6 Actors ---------- */
 
 Actor           ::= Mention                 /* a person: @ayse            */
                   | 'agent' '(' Name ')'    /* an agent                    */
@@ -421,7 +185,8 @@ Actor           ::= Mention                 /* a person: @ayse            */
                   | QName                   /* a board or other collective */
 
 
-/* ---------- A.10 Expressions ---------- */
+/* ---------- A.7 Expressions ---------- */
+
 
 /* Precedence, from loosest to tightest: or, and, not, comparison, + and -,
    * and /, unary minus. Arithmetic is linear: in a product one side must
@@ -591,17 +356,17 @@ HexDigit        ::= [0-9a-fA-F]
 
 /* ---------- B.6 Reserved words ---------- */
 
-/* These words start a definition or have a fixed meaning in every
-   expression, so they can never be names. Every other keyword in this
-   grammar is contextual. The aggregate names are reserved so that an
-   aggregate is recognized from its first token. */
-Reserved        ::= 'module'  | 'import'      | 'relate'
+/* These words start a kernel definition or have a fixed meaning in
+   every expression, so they can never be names. Every other keyword is
+   contextual, including every keyword of every kind. The aggregate names
+   are reserved so that an aggregate is recognized from its first token.
+   A package never adds a reserved word. 'kind' and 'internal' start a
+   definition only at the top of a file and before a name, so they stay
+   contextual: a field may be called 'kind' (author.kind = agent). No
+   package may declare a kind named 'kind' or 'internal'. */
+Reserved        ::= 'module'  | 'import'
                   | 'type'    | 'extend'      | 'event'
-                  | 'enum'    | 'namespace'   | 'tag'     | 'rule'
-                  | 'requirement' | 'process' | 'board'   | 'request'
-                  | 'derive'  | 'exclude'     | 'metric'  | 'calendar'
-                  | 'invariant' | 'precedence' | 'clock' | 'differential'
-                  | 'schedule'
+                  | 'rule'    | 'derive'
                   | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
@@ -610,6 +375,443 @@ Reserved        ::= 'module'  | 'import'      | 'relate'
 /* ---------- B.7 Symbols ---------- */
 
 Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
-                  | ':' | ',' | '.' | '->'
+                  | ':' | ',' | '.' | '->' | '|' | '?'
                   | '=' | '!=' | '<' | '<=' | '>' | '>='
                   | '+' | '-' | '*' | '/' | '%'
+
+/* =====================================================================
+   C. KINDS
+   ===================================================================== */
+
+/* ---------- C.1 Declaring a kind ---------- */
+
+/* A kind is a construct that a package adds to the language. It is a
+   type whose instances are written as code: its patterns say how an
+   instance is written, its slots are the fields of that type, and an
+   instance compiles to events like any other definition.
+
+     kind clock "Time that runs only while something is going on" {
+       header   name: Name for subject: QName
+       once     initially start: running | stopped
+       many     runs on events: list of QName
+       many     stops on events: list of QName
+       many     resets on events: list of QName
+       optional in calendar: QName
+       native   morph.time.clock v1
+     }
+
+   'in' says where instances may be written: at the top of a module (the
+   default), among the members or in the header of a type, in the header
+   of an event, among the clauses or in the header of a rule, after a
+   field or as a field's type, or inside an instance of another kind.
+
+   'header' gives the pattern that follows the kind's name. A kind may
+   have several headers; they must differ within two tokens.
+
+   'once', 'optional' and 'many' give the clauses and how often each may
+   appear. Clauses are written inside '{ … }' after the header, or
+   directly after it when the kind says 'body inline'.
+
+   The meaning comes from exactly one of:
+     'native'  an engine capability, by name and version. Importing the
+               package fails morph check when the engine does not offer
+               it. Used where the meaning needs the run time: lifecycles,
+               processes, clocks, calendars, metrics.
+     'means'   kernel definitions in which the slots appear by their
+               labels. An instance is replaced by these definitions, with
+               each label standing for what the instance wrote there. */
+KindDef         ::= 'kind' DeclName String? ( 'in' Place ( ',' Place )* )? '{' KindItem* '}'
+
+/* LL(2): 'type' and 'rule' are followed by 'header' or by ',' or '{'. */
+Place           ::= 'module'
+                  | 'type' 'header'?
+                  | 'event' 'header'
+                  | 'rule' 'header'?
+                  | 'field' 'type'?
+                  | QName                 /* inside an instance of that kind */
+
+KindItem        ::= 'header' Pattern
+                  | ( 'once' | 'optional' | 'many' ) Pattern
+                  | 'body' 'inline'
+                  | 'native' QName Version
+                  | 'means' '{' Definition* '}'
+
+/* A pattern is a sequence of contextual keywords, literal symbols and
+   slots. A literal symbol is written as a string, so that the symbols of
+   the pattern language itself stay apart:
+     header from: Name "->" to: Name ( on trigger: QName ( where condition: Expr )? )?
+*/
+Pattern         ::= PatternItem+
+
+PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
+                  | Name                     /* a contextual keyword     */
+                  | String                   /* a literal symbol: "->"   */
+                  | '(' PatternItem+ ')' '?' /* an optional group        */
+
+/* A slot is one of the kernel's categories, a reference to a definition
+   of a given type, a choice of words, or a list of one of these, written
+   with commas. The categories are Name, QName, Path, Expr, Actor,
+   Duration, Number, Integer, Percent, Money, String, Version, RequestId
+   and Block. A Block is one nested instance, or several inside '{ … }'.
+   Any other name is a type: the slot takes a QName that must resolve to
+   a definition or instance of that type. A choice of words has at least
+   two words: start: running | stopped. */
+Slot            ::= ( 'list' 'of' )? QName ( '|' QName )*
+
+
+/* ---------- C.2 Writing an instance ---------- */
+
+/* An instance starts with the name of a kind placed at this point,
+   imported from its package. Its header and clauses follow the kind's
+   patterns. A kind's name is resolved like any other name: when two
+   imported packages declare the same kind name, the file writes it in
+   full (time.clock).
+     clock PlayTime for Match { initially stopped  runs on KickOff }      */
+Instance        ::= QName InstanceHeader ( '{' InstanceItem* '}' | InstanceItem* )?
+
+/* Matches one of the kind's header patterns. */
+InstanceHeader  ::= /* given by the kind */
+
+/* A clause of the kind, or an instance of a kind placed inside it. */
+InstanceItem    ::= /* given by the kind */
+                  | Instance
+
+Extension       ::= Instance
+
+/* What morph check proves about a package, so that importing it can
+   never make the language ambiguous or a check undecidable:
+   - LL(2) holds inside every kind, and between a kind and the kernel
+     constructs and kinds that share a place with it.
+   - Every clause and nested instance is told apart by its first two
+     tokens.
+   - 'means' expands into kernel definitions and into instances that are
+     nested in the instance, which are smaller. Expansion therefore ends,
+     and the result is total in the same way as the kernel (language
+     section 8).
+   - A package uses only packages of its own layer or a lower one, and
+     cycles between packages are errors.
+   - Kinds and their patterns are definitions like any other: they have
+     versions, owners and a history, and a change to them is a request. */
+
+
+/* =====================================================================
+   D. STANDARD PACKAGES
+   ===================================================================== */
+
+/* The packages that ship with Morph, by layer, each with the kinds it
+   declares. A file imports the ones it uses:
+     import morph.lifecycle
+     import morph.process                                               */
+
+
+/* ---------- D.1 Layer 1, morph.lifecycle: lifecycle, transition, guard, migrate ---------- */
+
+/* Placed among the members of a type, and as a field type. Native. */
+/* The first state is the initial state. Each arrow is an allowed
+   transition. An unnamed lifecycle is a member; a named one is a field:
+     lifecycle draft -> ready
+     mood: lifecycle 😢 -> 🙂 -> 😄 */
+LifecycleChain  ::= 'lifecycle' DeclName ( '->' DeclName )*
+
+/* A chain of more than two states means one step per trigger:
+     transition 😢 -> 🙂 -> 😄 on 👍 */
+Transition      ::= 'transition' StateChain TransitionBody
+
+StateChain      ::= Name '->' Name ( '->' Name )*
+
+TransitionBody  ::= 'on' QName ( 'where' Expr )?
+                  | 'after' Duration
+                  | '{' TransitionClause* '}'
+
+TransitionClause::= 'by' Actor ( ',' Actor )*
+                  | 'requires' ExprList
+                  | 'when' Expr
+
+/* Adds a condition to every transition of the named lifecycle, wherever
+   that transition is declared. */
+Guard           ::= 'guard' Name 'where' Expr
+
+/* How existing instances enter a new revision. Only needed when the
+   default (a new lifecycle starts at its first state) is not right. */
+Migrate         ::= 'migrate' 'from' Version '{' MigrateStatement* '}'
+
+MigrateStatement::= Path '=' Expr                       /* set a value      */
+                  | Name '->' Name                      /* map a state      */
+                  | 'open' Name 'finish' 'on' Version   /* keep old version */
+
+
+
+/* ---------- D.2 Layer 1, morph.enum: enum ---------- */
+
+/* A top-level enumeration, or an inline one as a field type:
+     enum Severity { minor, major, critical }
+     tier: enum { critical, standard, internal } */
+EnumDef         ::= 'enum' DeclName '{' DeclName ( ',' DeclName )* '}'
+
+EnumType        ::= 'enum' '{' DeclName ( ',' DeclName )* '}'
+
+
+
+/* ---------- D.3 Layer 2, morph.tags: namespace, tag, tagged ---------- */
+
+NamespaceDef    ::= 'namespace' DeclName 'single'?
+
+TagDef          ::= 'tag' DeclName String? '{' TagClause* '}'
+
+TagClause       ::= 'namespace' QName
+                  | 'broader' QName ( ',' QName )*
+                  | 'synonyms' String ( ',' String )*
+                  | 'owner' Actor
+                  | 'deprecated' ( 'replaced_by' QName )?
+
+/* Placed in a rule header, after the scope:
+     rule Reviewed on Change tagged high_risk { … } */
+Tagged          ::= 'tagged' QName ( ',' QName )*
+
+
+
+/* ---------- D.4 Layer 2, morph.rules: requirement, invariant, exclude, precedence and rule clauses ---------- */
+
+/* 'satisfies' links a concrete rule to the requirements it implements,
+   for example an organization's reading of a clause of a standard.
+   It is placed in the header of a rule, a requirement or a step. */
+RequirementDef  ::= 'requirement' DeclName 'on' QName Tagged? Satisfies? '{' RuleClause* '}'
+
+/* An invariant is preventive: it is checked when events are committed,
+   and a group that would break it is rejected. A rule or requirement is
+   detective: it is checked after the fact and raises an issue. */
+InvariantDef    ::= 'invariant' DeclName 'on' QName Tagged? '{' RuleClause* '}'
+
+Satisfies       ::= 'satisfies' QName ( ',' QName )*
+
+/* A decision that a requirement does not apply, with its reason. */
+ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
+
+/* Clauses this package adds to rules, requirements and invariants. */
+RuleClauseExt   ::= 'source' Expr
+                  | 'waivable' 'by' Actor ( ',' Actor )*
+                  | 'rank' Name
+                  | 'prevails' 'over' QName ( ',' QName )*
+
+/* How rules outrank each other when they conflict. Ranks are listed from
+   highest to lowest; 'then' adds specificity and recency, in the order
+   written. A rank name resolves to the precedence that declares it. */
+PrecedenceDef   ::= 'precedence' DeclName '{' 'ranks' Name ( '>' Name )*
+                    ( 'then' ( 'specific' | 'later' ) )* '}'
+
+
+
+/* ---------- D.5 Layer 2, morph.governance: board, request, expects, assumes ---------- */
+
+/* 'expects' and 'assumes' are also placed among the members of a type,
+   as an outcome template for each instance. */
+BoardDef        ::= 'board' DeclName '{' BoardClause* '}'
+
+BoardClause     ::= 'members' '[' Actor ( ',' Actor )* ']'
+                  | 'quorum' Integer
+                  | 'veto' Actor ( ',' Actor )*
+                  | 'humans' 'at' 'least' Integer
+                  | 'agents' ( 'advisory' | 'voting' )
+
+RequestDef      ::= 'request' RequestId String '{' RequestClause* '}'
+
+/* How an assumption is tested decides what a missed outcome means for it:
+   without a comparison a miss leaves it inconclusive. */
+Assumption      ::= String ( 'tested' 'against' ( 'baseline' | 'control' '(' Path ')' ) )?
+
+/* 'must': completion requirements, checked before the request is done.
+   'expects': outcome requirements, measured after it is done; they never
+   block completion. 'assumes': what the request rests on, confirmed or
+   refuted when the outcome window closes. */
+RequestClause   ::= 'goal' Name
+                  | 'affects' Path ( ',' Path )*
+                  | 'must' ExprList
+                  | 'expects' ExprList
+                  | 'assumes' Assumption ( ',' Assumption )*
+                  | 'owner' Actor
+                  | 'reviewer' Actor ( ',' Actor )*
+
+
+
+/* ---------- D.6 Layer 2, morph.vocabulary: relate ---------- */
+
+/* How a name in one module relates to a name in another. */
+RelateDef       ::= 'relate' QName 'to' QName
+                    'as' ( 'same' | 'narrower' | 'broader' | 'overlapping' | 'different' )
+                    'because' String
+
+
+
+/* ---------- D.7 Layer 2, morph.privacy: personal, visible to, sealed ---------- */
+
+/* A field may hold personal data, which is stored apart from events and
+   can be erased, and may be readable only by some roles. Visibility of a
+   whole type is written in its header, so a 'visible to' after a field
+   always belongs to that field. */
+Personal        ::= 'personal'
+
+Visibility      ::= 'visible' 'to' Actor ( ',' Actor )*
+
+Sealed          ::= 'sealed' 'until' Expr ( Visibility )?
+
+
+
+/* ---------- D.8 Layer 3, morph.process: process, steps and flow ---------- */
+
+/* Native. Uses morph.lifecycle (migrate, the subject's lifecycle) and
+   morph.rules (satisfies). Every flow construct is a kind placed inside
+   'process' and inside the blocks of the others. */
+/* A process runs for one type with a lifecycle, usually a request type:
+   its subject. Without 'for', a process has no subject; its 'end' names
+   are results of the instance only. */
+ProcessDef      ::= 'process' DeclName Version ( 'for' QName )? '{' ProcessItem* '}'
+
+ProcessItem     ::= Flow
+                  | Migrate
+                  | Compensate
+
+Flow            ::= Step
+                  | Parallel
+                  | Choose
+                  | Wait
+                  | First
+                  | Collect
+                  | ForEach
+                  | SubProcess
+                  | Invoke
+                  | End
+
+Step            ::= 'step' DeclName StepClause* 'irreversible'?
+
+/* A step's own guard is 'only if', so that a 'when' inside a choose always
+   starts the next branch. */
+StepClause      ::= 'by' Actor ( ',' Actor )*
+                  | 'only' 'if' Expr
+                  | 'requires' ExprList
+                  | 'with' 'selected'
+                  | 'moves' Name '->' Name       /* the subject's transition on completion */
+                  | Satisfies                   /* rules this step implements */
+                  | 'records' QName ( ',' QName )* /* evidence events it records */
+
+Parallel        ::= 'parallel' '{' Flow* '}' Join+
+
+/* LL(2): 'for' 'each' starts a loop; 'for' followed by a duration ends
+   the preceding expression (see Temporal). */
+ForEach         ::= 'for' 'each' Name 'in' Path '{' Flow* '}' Join+
+
+/* Several joins may watch the same branches:
+     join at least 1 then step partial_ship
+     join all        then step final_ship */
+Join            ::= 'join' JoinKind ( 'then' Step )?
+
+JoinKind        ::= 'all'
+                  | 'any'
+                  | 'at' 'least' Integer
+
+/* A branch is one flow, or a block of flows run in sequence. */
+Branch          ::= Flow
+                  | '{' Flow* '}'
+
+/* Ends the process instance and withdraws every branch still running.
+   With a subject, the name is a terminal state of the subject's
+   lifecycle: the subject enters it as the process ends, or is already in
+   it. Steps say which transition they perform with 'moves a -> b', so
+   morph check knows where each 'end' stands. */
+End             ::= 'end' Name
+
+Choose          ::= 'choose' '{' ChooseBranch+ ( 'otherwise' '->' Branch )? '}'
+
+ChooseBranch    ::= 'when' Expr '->' Branch
+
+Wait            ::= WaitHead ( 'within' Duration 'else' Branch )?
+
+WaitHead        ::= 'wait' QName 'match' Path
+
+First           ::= 'first' '{' FirstBranch+ '}'
+
+FirstBranch     ::= ( WaitHead | 'after' Duration ( 'on' QName )? ) '->' Branch
+
+SubProcess      ::= 'call' 'process' QName ( 'with' Path )? 'async'?
+
+Invoke          ::= 'invoke' 'port' '(' Name ')' 'timeout' Duration
+
+Compensate      ::= 'on' 'failure' 'compensate' '{' Step* '}'
+
+
+/* Collection windows. */
+
+Collect         ::= 'collect' QName 'match' Path '{' WindowClause* '}'
+
+WindowClause    ::= 'open' Trigger
+                  | 'close' Trigger ( 'or' Trigger )*
+                  | 'extend' Duration 'when' Name 'within' Duration 'of' 'close'
+                  | 'late' ( 'accept' 'within' Duration 'by' 'valid_at' | 'reject' )
+                  | 'keep' ( 'all' | ( 'first' | 'last' ) 'per' 'actor' )
+                  | 'select' Selection
+                  | 'price' Selection
+                  | 'ties' 'by' ( 'earliest' | 'latest' ) Path
+                  | 'if' 'none' '->' Branch
+                  | 'then' Step
+
+Trigger         ::= 'at' Path
+                  | 'on' 'first'? QName
+                  | 'after' Duration ( 'of' 'silence' )?
+                  | 'when' 'count' '>=' Integer
+                  | 'when' 'all' 'voted'
+
+Selection       ::= 'first'
+                  | 'last'
+                  | 'all'
+                  | 'nth' '(' Integer ')'
+                  | ( 'max' | 'min' | 'second' ) '(' Name ')'
+                  | QName         /* a consensus requirement */
+
+
+
+/* ---------- D.9 Layer 3, morph.time: calendar, schedule, clock ---------- */
+
+/* Native. */
+/* Working hours, holidays and freeze periods, in one time zone. The
+   strings use a small fixed format, for example "Mon-Fri 09:00-17:00",
+   "2026-12-20..2027-01-05" or "Fri 16:00-24:00". */
+CalendarDef     ::= 'calendar' DeclName '{' CalendarClause* '}'
+
+CalendarClause  ::= 'zone' String
+                  | 'working' String ( ',' String )*
+                  | 'holidays' String
+                  | 'freeze' String ( ',' String )*
+
+/* Who holds a role when. Overrides are recorded as events. */
+ScheduleDef     ::= 'schedule' DeclName 'for' Actor
+                    'rotates' '[' Actor ( ',' Actor )* ']'
+                    'every' Duration 'starting' String ( 'in' QName )?
+
+/* Time that runs only while something is going on. Durations are
+   counted on it with 'on', as on a calendar with 'in'. */
+ClockDef        ::= 'clock' DeclName 'for' QName '{' ClockClause* '}'
+
+ClockClause     ::= 'initially' ( 'running' | 'stopped' )
+                  | 'runs' 'on' QName ( ',' QName )*
+                  | 'stops' 'on' QName ( ',' QName )*
+                  | 'resets' 'on' QName ( ',' QName )*
+                  | 'in' QName
+
+
+
+/* ---------- D.10 Layer 3, morph.observe: metric ---------- */
+
+/* Native: a measurement taken through an observation port. */
+MetricDef       ::= 'metric' DeclName 'on' QName 'from' 'port' '(' Name ')'
+                    'query' String ( 'unit' ( Name | '%' ) )? ( 'every' Duration )?
+
+
+
+/* ---------- D.11 Layer 3, morph.inquiry: differential ---------- */
+
+/* Competing assumptions on one request type. Findings, added candidates
+   and the choice are events at run time. */
+DifferentialDef ::= 'differential' DeclName 'for' QName '{' DifferentialClause* '}'
+
+DifferentialClause ::= 'candidates' String ( ',' String )*
+                  | 'exclusive'
+                  | 'chosen' 'by' Actor ( ',' Actor )*

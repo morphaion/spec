@@ -11,6 +11,12 @@
 
 module people
 
+import morph.lifecycle
+import morph.rules
+import morph.governance
+import morph.privacy
+import morph.process
+
 type Position : Request {
   team: Team
   lifecycle opened -> filled -> closed

@@ -2,6 +2,14 @@
 
 module pebble
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.governance
+import morph.process
+import morph.time
+import morph.inquiry
+
 type DesignChange : Request {
   blocks:    Block
   lifecycle  proposed -> approved -> implemented -> verified -> merged

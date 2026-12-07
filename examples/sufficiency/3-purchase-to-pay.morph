@@ -12,6 +12,11 @@
 
 module procurement
 
+import morph.lifecycle
+import morph.rules
+import morph.privacy
+import morph.process
+
 type CostCenter : Component {
   budget: Money
 }

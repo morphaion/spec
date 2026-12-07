@@ -11,6 +11,10 @@
 
 module whitepaper
 
+import morph.lifecycle
+import morph.rules
+import morph.governance
+
 type Paper : Component {
   version:   Text
   lifecycle  draft -> under_review -> published -> superseded

@@ -6,6 +6,8 @@
 
 module acme.security
 
+import morph.rules
+
 import iso27001
 
 rule NoSelfApproval on AccessRequest satisfies iso27001.A_5_3 {

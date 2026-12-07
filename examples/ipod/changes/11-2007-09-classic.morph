@@ -5,6 +5,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-11 "Rename the line to iPod classic and add a touchscreen player" {
   goal     GOAL-2
   affects  IPod, Input, Line

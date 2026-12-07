@@ -2,6 +2,8 @@
 
 module valdoria
 
+import morph.process
+
 type Amendment : Bill {
   articles: Norm
 }

@@ -3,6 +3,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-6 "A model with a colour screen for photos" {
   goal     GOAL-2
   affects  Screen, IPod

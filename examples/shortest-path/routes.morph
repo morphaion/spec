@@ -10,6 +10,9 @@
 
 module roads
 
+import morph.lifecycle
+import morph.rules
+
 type Junction : Component { name: Text }
 
 type Road : Component {

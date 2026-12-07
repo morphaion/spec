@@ -2,6 +2,8 @@
 
 module ipod
 
+import morph.governance
+
 request IPD-9 "Replace the mini with the nano" {
   goal     GOAL-2
   affects  Line

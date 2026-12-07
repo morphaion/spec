@@ -6,6 +6,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-1 "The first player: 1,000 songs in a pocket" {
   goal     GOAL-1
   affects  IPod

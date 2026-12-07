@@ -10,6 +10,12 @@
 
 module ward
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.privacy
+import morph.observe
+
 type Patient : Actor {
   name:      Text     personal
   born:      Date     personal

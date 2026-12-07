@@ -2,6 +2,11 @@
 
 module acme.security
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.process
+
 type System : Component {
   tier: enum { critical, standard, internal }
 }

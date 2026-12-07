@@ -9,6 +9,13 @@
 
 module operations
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.privacy
+import morph.process
+import morph.time
+
 import delivery
 
 # An incident is an observed gap, so it is an Issue. The work to close it

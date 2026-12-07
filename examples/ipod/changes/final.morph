@@ -4,6 +4,12 @@
 
 module ipod
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.governance
+import morph.observe
+
 type Product : Component {
   lifecycle announced -> on_sale -> discontinued
 }

@@ -6,6 +6,11 @@
 
 module chess
 
+import morph.lifecycle
+import morph.enum
+import morph.rules
+import morph.time
+
 enum Color  { white, black }
 enum Kind   { king, queen, rook, bishop, knight, pawn }
 enum Result { white_wins, black_wins, draw }

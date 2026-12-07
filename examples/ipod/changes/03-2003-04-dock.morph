@@ -3,6 +3,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-3 "Move to a dock connector" {
   goal     GOAL-1
   affects  Port, IPod

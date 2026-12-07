@@ -3,6 +3,8 @@
 
 module ipod
 
+import morph.governance
+
 request IPD-5 "Bring the click wheel to the classic" {
   goal     GOAL-1
   affects  IPod

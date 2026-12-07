@@ -6,6 +6,12 @@
 
 module stage
 
+import morph.lifecycle
+import morph.enum
+import morph.governance
+import morph.process
+import morph.time
+
 type Performer : Actor { }
 type Character : Concept { }             # a role in the story, not a person
 

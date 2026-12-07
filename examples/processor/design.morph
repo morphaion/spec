@@ -9,6 +9,10 @@
 
 module pebble
 
+import morph.lifecycle
+import morph.rules
+import morph.observe
+
 type Block : Component {
   area_mm2:  Decimal
   power_mw:  Decimal

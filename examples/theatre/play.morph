@@ -13,6 +13,10 @@
 
 module keepers_ledger
 
+import morph.lifecycle
+import morph.privacy
+import morph.inquiry
+
 type Person : Actor { }
 
 # What happened, in story time. Valid time is when it happened in the

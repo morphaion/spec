@@ -2,6 +2,8 @@
 
 module valdoria
 
+import morph.rules
+
 # A right is a standing requirement of constitutional rank. Most rights
 # cannot be checked by a machine: they are reported as judgement, with
 # the court as owner, like ISO 27001 clause 6.1.2 in examples/iso27001.

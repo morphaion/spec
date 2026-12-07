@@ -5,6 +5,8 @@
 
 module ipod
 
+import morph.governance
+
 request IPD-8 "Fold the Photo into the main line" {
   goal     GOAL-2
   affects  IPod

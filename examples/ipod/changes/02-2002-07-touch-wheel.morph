@@ -4,6 +4,9 @@
 
 module ipod
 
+import morph.enum
+import morph.governance
+
 request IPD-2 "Replace the mechanical wheel with a touch wheel" {
   goal     GOAL-1
   affects  Input, IPod
