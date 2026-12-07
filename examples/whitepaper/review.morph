@@ -48,8 +48,8 @@ event Score {
 #   documentation             8   → 9
 #   the other four unchanged at 9
 
-request REV-Semantics "Semantics before features" {
-  affects  section("Appendix A"), section("Appendix B")
+request REV-1 "Semantics before features" {
+  affects  Section                      # Appendices A and B
   expects  avg(s.value for s in Score where s.dimension = mathematical_maturity) >= 6.5
            within 1d of done
   assumes  "Fixing the meaning of existing constructs raises mathematical maturity"

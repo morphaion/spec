@@ -21,7 +21,7 @@ rule AmendmentMajority on Amendment {
 # (semantics 2). Fits.
 
 process Amending v1 for Amendment {
-  step submit   by role(Member)       requires count(sponsors) >= 100
+  step submit   by role(Member)       requires count(s for s in sponsors) >= 100
   step vote     by Parliament         moves on_floor -> adopted
   choose {
     when votes(Parliament, yes) >= 200 -> step promulgate by role(President)

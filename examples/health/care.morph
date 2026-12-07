@@ -60,7 +60,7 @@ type TreatmentPlan : Request {
 }
 
 request PLAN-1042 "Start metformin" {
-  affects  patient(@p-1042)
+  affects  Patient                      # the record of @p-1042
   must     consents(@p-1042, "treatment"), MetforminRenalLimit
   expects  hba1c < 7% within 90d of done
   assumes  "The raised HbA1c is type 2 diabetes, not a lab artefact"

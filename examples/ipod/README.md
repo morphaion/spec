@@ -77,7 +77,7 @@ Each revision migrates: a product sold as a 2G keeps `touch_wheel` after the typ
 | 2004-02 | `ProductAnnounced` (s) | mini | input = click_wheel; `reuses` click wheel from 2004-02 |
 | 2004-07 | `TypeRevised` | IPod v4 | input: + click_wheel; `reuses` click wheel from 2004-07 |
 | 2004-10 | `ProductAnnounced` | iPod Photo | screen = color |
-| 2005-01 | `ProductAnnounced` (s) | shuffle | screen = none |
+| 2005-01 | `ProductAnnounced` (s) | shuffle | screen = screenless |
 | 2005-06 | `IdentitiesMerged` | into classic, from iPod Photo | before: two histories; after: one |
 | 2005-09 | `ProductAnnounced` (s), `supersedes` | nano supersedes mini | |
 | 2005-10 | `TypeRevised` | IPod v5 | plays_video: true |

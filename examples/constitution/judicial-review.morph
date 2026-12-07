@@ -24,14 +24,14 @@ type Ruling : Decision {
 }
 
 rule WhoMayPetition on ReviewPetition {
-  require petitioner is role(President)
-       or count(petitioner.members) >= 60 of Parliament
-       or petitioner is Court
+  require petitioner = role(President)
+       or count(m for m in petitioner.members) >= 60   # a fifth of parliament
+       or petitioner = Court
   because "The president, a fifth of parliament or any court may petition"
 }
 
 rule AnnulmentMajority on Ruling {
-  when    holding in { annulled, annulled_partly }
+  when    holding = annulled or holding = annulled_partly
   require votes(ConstitutionalCourt, yes) >= 6
   because "A norm is annulled by six of nine judges"
 }

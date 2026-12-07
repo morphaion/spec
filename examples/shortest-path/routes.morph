@@ -54,7 +54,7 @@ derive reach(a: Junction, b: Junction, cost: Integer, hops: Integer) {
       and hops = h1 + 1 and hops <= 5)
 }
 derive distance(a: Junction, b: Junction) {
-  min(c for c in reach(a, b, c, _))
+  min(r.cost for r in reach where r.a = a and r.b = b)
 }
 
 # GAP-G1: the natural definition is recursion *through* the minimum:

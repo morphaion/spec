@@ -85,7 +85,7 @@ event CaseRun {
 # parser has run them, and round 2 (a real organization) is not done.
 # C4 is *untested*: the agent study of section 7 has not been run.
 
-request EVAL-AgentStudy "Agent study" {
+request EVAL-1 "Agent study" {
   goal     C4_AgentContext
   expects  first_pass_acceptance(with_context) >= first_pass_acceptance(without_context) + 10%
            within 90d of done
