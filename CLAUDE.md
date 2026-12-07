@@ -8,3 +8,12 @@ The shared configuration is in `.claude/` and tracked in git. Personal settings 
 
 - **After an edit of a source document** (`docs/model.md`, `docs/whitepaper.md`, `docs/grammar.ebnf`, `docs/language.md`) a hook reminds you which documents must change with it in the same change.
 - **Skill `spec-consistency`** checks that the documents agree with each other and with `../core`. Run it before proposing a commit that touches `docs/`.
+
+## Workflow commands
+
+The plugin `morphaion` from morphaion/agent-tools is enabled in `.claude/settings.json`; install it once per machine with `/plugin install morphaion --marketplace morphaion/agent-tools`. It follows the **Work tracking** rules of `AGENTS.md`:
+
+- `/morphaion:start-issue <n>`: assign, In Progress, branch from an up-to-date `main`, plan for non-trivial work
+- `/morphaion:open-pr`: gate and reviewer, commit and push after consent, pull request with `Closes #n`, In Review
+- `/morphaion:spec-finding <what>`: a `spec-finding` issue in morphaion/spec, linked to the current work
+- `/morphaion:handoff [topic]`: the session note in `agent-workbench/sessions/`
