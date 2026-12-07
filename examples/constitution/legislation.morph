@@ -9,7 +9,8 @@ import morph.process
 type Bill : Request {
   text:      MorphFile               # the law itself, as Morph definitions
   sponsors:  Member
-  lifecycle  submitted -> in_committee -> on_floor -> adopted -> promulgated
+  lifecycle  submitted, in_committee, on_floor, adopted, promulgated, rejected, vetoed
+  transition submitted -> in_committee -> on_floor -> adopted -> promulgated
   transition on_floor -> rejected { by Parliament }
   transition adopted  -> vetoed   { by role(President) }
   transition vetoed   -> adopted  { by Parliament }       # override

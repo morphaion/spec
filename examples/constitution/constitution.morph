@@ -36,7 +36,8 @@ board Parliament {
 
 type Office : Component {
   holder: Actor
-  lifecycle vacant -> held -> vacant
+  lifecycle vacant, held
+  transition vacant -> held -> vacant
 }
 
 type Court : Actor { }
@@ -55,7 +56,8 @@ type Judge : Actor { }
 type Norm : Knowledge {
   enacted:    Date        # the date in the official gazette
   in_force:   Date        # GAP-C5: the valid time of the norm itself
-  lifecycle   proposed -> in_force -> repealed
+  lifecycle   proposed, in_force, repealed, annulled
+  transition  proposed -> in_force -> repealed
   transition  in_force -> annulled by ConstitutionalCourt
 }
 

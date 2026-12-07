@@ -29,7 +29,9 @@ type PurchaseRequest : Request {
   cost_center: CostCenter
   requester:   Person
   supplier:    Supplier
-  lifecycle draft -> approved -> ordered -> received -> invoiced -> paid
+  lifecycle draft, approved, ordered, received, invoiced, paid, rejected
+  transition draft -> approved -> ordered
+  transition invoiced -> paid
   transition draft -> rejected { by role(TeamLead), role(DepartmentHead), role(CFO) }
   transition ordered  -> received on GoodsReceived
     where sum(g.quantity for g in goods_receipts) = quantity

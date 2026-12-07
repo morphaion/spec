@@ -1,0 +1,25 @@
+# Layer 2. Tags are concepts with an identity, grouped in namespaces.
+
+module morph.tags layer 2 owner role(MorphMaintainer)
+
+kind namespace "A group of tags; single means one tag of it per entity" {
+  header name: DeclName ( single )?
+  native morph.tags.namespace v1
+}
+
+kind tag "A label with its own identity" {
+  header   name: DeclName ( meaning: String )?
+  optional namespace group: QName
+  optional broader parents: list of QName
+  optional synonyms words: list of String
+  optional owner who: Actor
+  optional deprecated ( replaced_by successor: QName )?
+  native   morph.tags.tag v1
+}
+
+#   rule Reviewed on Change tagged high_risk { … }
+kind tagged "Limits a rule to entities that carry the tags"
+  in rule header {
+  header tags: list of QName
+  native morph.tags.tagged v1
+}

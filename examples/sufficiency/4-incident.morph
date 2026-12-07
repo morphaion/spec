@@ -25,7 +25,8 @@ type Incident : Issue {
   severity:  enum { sev1, sev2, sev3 }
   caused_by: set of delivery.Release   # none, one or several
   details:   Text  visible to role(OnCall), role(SecurityLead)
-  lifecycle opened -> acknowledged -> mitigated -> resolved -> reviewed
+  lifecycle opened, acknowledged, mitigated, resolved, reviewed, closed, unresolved
+  transition mitigated -> resolved -> reviewed
   transition opened       -> acknowledged on Acknowledged
   transition acknowledged -> mitigated    on Mitigated
   transition resolved     -> closed     { by role(OnCall) }   # minor incidents need no review
@@ -34,7 +35,8 @@ type Incident : Issue {
 
 type ActionItem : Request {
   addresses: Incident
-  lifecycle open -> done
+  lifecycle open, done
+  transition open -> done
 }
 
 event Acknowledged        { incident: Incident  by: Person }

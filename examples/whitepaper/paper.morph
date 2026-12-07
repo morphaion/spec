@@ -17,7 +17,8 @@ import morph.governance
 
 type Paper : Component {
   version:   Text
-  lifecycle  draft -> under_review -> published -> superseded
+  lifecycle  draft, under_review, published, superseded
+  transition draft -> under_review -> published -> superseded
 }
 
 type Section : Component { number: Text }      # part_of a Paper

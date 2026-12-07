@@ -1,0 +1,65 @@
+# Layer 2. Requirements and invariants beside the kernel's rule, and the
+# clauses that relate rules to standards, waivers and each other.
+
+module morph.rules layer 2 owner role(MorphMaintainer)
+
+# A rule that a request must meet. Reported as met, unmet, waived or
+# defeated. It takes every clause of a rule.
+kind requirement "A rule that a request must meet" : rule {
+  header name: DeclName on scope: QName
+  native morph.rules.requirement v1
+}
+
+# Preventive: checked when events are committed, and a group that would
+# break it is rejected. A rule or requirement is detective: it is checked
+# after the fact and raises an issue.
+kind invariant "A rule checked at commit; a group that breaks it is rejected" : rule {
+  header name: DeclName on scope: QName
+  native morph.rules.invariant v1
+}
+
+# Links a concrete rule, or a process step, to the requirements it
+# implements, for example an organization's reading of a standard.
+kind satisfies "The requirements a rule or step implements"
+  in rule header {
+  header requirements: list of QName
+  native morph.rules.satisfies v1
+}
+
+kind exclude "A decision that requirements do not apply, with its reason" {
+  header requirements: list of QName because reason: String
+  native morph.rules.exclude v1
+}
+
+kind source "Where a rule comes from: a law, a standard, a policy"
+  in rule {
+  header origin: Expr
+  native morph.rules.source v1
+}
+
+kind waivable "Who may waive the rule for one instance"
+  in rule {
+  header by approvers: list of Actor
+  native morph.rules.waivable v1
+}
+
+kind rank "The rank of the rule in a precedence"
+  in rule {
+  header level: Name
+  native morph.rules.rank v1
+}
+
+kind prevails "Rules this rule outranks directly"
+  in rule {
+  header over rules: list of QName
+  native morph.rules.prevails v1
+}
+
+# Ranks are listed from highest to lowest; 'then' adds specificity and
+# recency, in the order written.
+kind precedence "How rules of one domain outrank each other" {
+  header name: DeclName
+  once   ranks highest: Name ( ">" lower: Name )*
+  many   then order: specific | later
+  native morph.rules.precedence v1
+}

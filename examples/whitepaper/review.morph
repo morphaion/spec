@@ -18,7 +18,8 @@ type Finding : Issue {
 type Revision : Request {
   paper:    Paper
   resolves: Finding
-  lifecycle proposed -> written -> accepted
+  lifecycle proposed, written, accepted
+  transition proposed -> written -> accepted
 }
 
 # Six P0 findings, all resolved in semantics.md:

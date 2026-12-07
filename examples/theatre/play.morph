@@ -41,7 +41,8 @@ event LedgerFound  { by: Person }
 
 type Inquiry : Request {
   victim: Person
-  lifecycle open -> closed
+  lifecycle open, closed
+  transition open -> closed
 }
 
 differential Culprit for Inquiry {

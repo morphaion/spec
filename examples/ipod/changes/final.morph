@@ -11,7 +11,8 @@ import morph.governance
 import morph.observe
 
 type Product : Component {
-  lifecycle announced -> on_sale -> discontinued
+  lifecycle announced, on_sale, discontinued
+  transition announced -> on_sale -> discontinued
 }
 
 metric units_shipped on Line from port(Sales)

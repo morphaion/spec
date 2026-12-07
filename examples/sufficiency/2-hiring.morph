@@ -19,7 +19,8 @@ import morph.process
 
 type Position : Request {
   team: Team
-  lifecycle opened -> filled -> closed
+  lifecycle opened, filled, closed
+  transition opened -> filled -> closed
 }
 
 type Application : Request {
@@ -32,7 +33,9 @@ type Application : Request {
 
   # One lifecycle, with every way an application can end as a terminal
   # state, so the process result and the application always agree.
-  status: lifecycle applied -> screened -> interviewing -> decided -> offered -> hired
+  status: lifecycle applied, screened, interviewing, decided, offered, hired,
+                    rejected, stalled, declined, expired, withdrawn
+  transition applied -> screened -> interviewing -> decided -> offered -> hired
   transition interviewing -> rejected  { by role(Recruiter) }
   transition interviewing -> stalled   { by role(Recruiter) }
   transition offered      -> declined  { by role(Recruiter) }

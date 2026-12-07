@@ -19,7 +19,8 @@ type Road : Component {
   from:    Junction
   to:      Junction
   minutes: Integer
-  lifecycle open -> closed -> open
+  lifecycle open, closed
+  transition open -> closed -> open
 }
 
 event RoadOpened   { road: Road }

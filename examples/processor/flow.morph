@@ -12,12 +12,14 @@ import morph.inquiry
 
 type DesignChange : Request {
   blocks:    Block
-  lifecycle  proposed -> approved -> implemented -> verified -> merged
+  lifecycle  proposed, approved, implemented, verified, merged
+  transition proposed -> approved -> implemented -> verified -> merged
 }
 
 type TapeOut : Request {
   core:      Core
-  lifecycle  planned -> frozen -> sent -> silicon_back -> qualified
+  lifecycle  planned, frozen, sent, silicon_back, qualified
+  transition planned -> frozen -> sent -> silicon_back -> qualified
 }
 
 type Erratum : Issue {

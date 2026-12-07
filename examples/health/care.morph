@@ -12,7 +12,8 @@ import morph.inquiry
 type Encounter : Request {
   patient:   Patient
   attending: Clinician
-  lifecycle  admitted -> diagnosed -> treated -> discharged
+  lifecycle  admitted, diagnosed, treated, discharged
+  transition admitted -> diagnosed -> treated -> discharged
 }
 
 # A diagnosis is knowledge about one patient, held with a confidence.

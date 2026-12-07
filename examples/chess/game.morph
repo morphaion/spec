@@ -24,7 +24,8 @@ type Game : Request {
   black:  Player
   result: Result
   reason: Reason
-  lifecycle scheduled -> playing -> finished
+  lifecycle scheduled, playing, finished
+  transition scheduled -> playing
   transition playing -> finished { by role(Arbiter) }
 }
 

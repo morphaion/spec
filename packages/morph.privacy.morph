@@ -1,0 +1,26 @@
+# Layer 2. Personal data, restricted reading and sealed events.
+
+module morph.privacy layer 2 owner role(MorphMaintainer)
+
+# Stored apart from events, encrypted per person; erasing destroys the
+# key. Written after a field: candidate_name: Text personal
+kind personal "The field holds personal data"
+  in field {
+  native morph.privacy.personal v1
+}
+
+# In a type or event header it covers the whole definition; after a
+# field, only that field.
+kind visible "Who may read it"
+  in type header, event header, field {
+  header to readers: list of Actor
+  native morph.privacy.visible v1
+}
+
+# Recorded at once, payload hidden until the condition holds; 'reader'
+# in the condition is the actor who reads.
+kind sealed "The event's payload stays hidden until the condition holds"
+  in event header {
+  header until condition: Expr
+  native morph.privacy.sealed v1
+}

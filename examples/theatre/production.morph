@@ -43,7 +43,8 @@ rule NoRecastInTechWeek on Performer {
 type Performance : Request {
   date:      Time
   house:     Integer                     # seats sold
-  lifecycle  scheduled -> half_hour -> act1 -> interval -> act2 -> act3 -> curtain
+  lifecycle  scheduled, half_hour, act1, interval, act2, act3, curtain, cancelled
+  transition scheduled -> half_hour -> act1 -> interval -> act2 -> act3 -> curtain
   transition scheduled -> cancelled { by role(Producer) }
 }
 
@@ -57,6 +58,7 @@ type Cue : Component {
   number:  Integer
   after:   Integer                       # line number
   kind:    enum { light, sound, fly }
+  lifecycle  standby, fired
   transition standby -> fired on LineSpoken
     where LineSpoken.line = self.after
 }

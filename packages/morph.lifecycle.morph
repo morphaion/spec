@@ -1,0 +1,103 @@
+# Layer 1. States, the transitions between them, and how existing
+# instances enter a new revision of a type.
+
+module morph.lifecycle layer 1 owner role(MorphMaintainer)
+
+# A lifecycle lists its states; the first is the initial state. It
+# declares states only: every allowed step is a transition. An unnamed
+# lifecycle is a member, a named one a field:
+#   lifecycle draft, ready, retired
+#   mood: lifecycle 😢, 🙂, 😄
+kind lifecycle "The states of a type"
+  in type, field type {
+  header states: list of DeclName
+  native morph.lifecycle.lifecycle v2
+}
+
+# Each arrow is an allowed step; a chain of more than two states means
+# one step per trigger. The source may be one state, a set, a wildcard
+# or an exclusion:
+#   transition 😢 -> 🙂 -> 😄 on 👍
+#   transition [draft, submitted] -> withdrawn on Withdrawn
+#   transition * -> cancelled { by role(Owner) }
+#   transition not [paid, rejected] -> on_hold { by role(Owner) }
+#   transition assessed -> paid { by role(ClaimsLead) requires fraud_check.passed }
+kind transition "A step between states, by an actor, an event or time"
+  in type {
+  header   from: transition_source ( "->" to: Name )+ ( trigger: transition_trigger )?
+  many     by actors: list of Actor
+  many     requires conditions: list of Expr
+  optional when condition: Expr
+  optional completes on completion: transition_completion
+  optional within limit: Duration
+  many     holds invariants: list of Expr
+  optional else fallback: Name
+  native   morph.lifecycle.transition v2
+}
+
+kind transition_source "Where a transition may start" {
+  bare
+  header state: Name
+  header "[" states: list of Name "]"
+  header "*"
+  header not excluded: Name
+  header not "[" excluded: list of Name "]"
+  native morph.lifecycle.source v1
+}
+
+kind transition_trigger "What fires a transition by itself" {
+  bare
+  header on event: QName ( or more: QName )* ( where condition: Expr )?
+  header after delay: Duration
+  native morph.lifecycle.trigger v2
+}
+
+kind transition_completion "The event that completes a durable transition" {
+  bare
+  header event: QName ( or more: QName )* ( where condition: Expr )?
+  native morph.lifecycle.completion v1
+}
+
+# A transition fired by an event or by time is performed by the system,
+# so it names no actor and no condition of its own.
+rule TriggeredTakesNoClauses on transition {
+  when    trigger != none
+  require actors = none and conditions = none and condition = none
+  because "A transition fired by an event or by time is performed by the system"
+}
+
+# A durable transition waits for its completion: an event here, or the
+# work of a 'does' clause (morph.process, which carries the same rule).
+# It must end, completed or aborted, so it always has a limit. 'holds'
+# and 'else' only mean something on a durable transition; morph check
+# reports them anywhere else.
+rule DurableHasLimit on transition {
+  when    completion != none
+  require limit != none
+  because "A transition in flight must complete or abort within a known time"
+}
+
+# Adds a condition to every transition of the named lifecycle, wherever
+# that transition is declared.
+kind guard "A condition on every transition of a lifecycle"
+  in type {
+  header lifecycle: Name where condition: Expr
+  native morph.lifecycle.guard v1
+}
+
+# Only needed when the default (a new lifecycle starts at its first
+# state) is not right.
+kind migrate "How existing instances enter a new revision"
+  in type {
+  header from version: Version
+  many   statement: migration
+  native morph.lifecycle.migrate v1
+}
+
+kind migration "One statement of a migration" {
+  bare
+  header path: Path "=" value: Expr                  # set a value
+  header from: Name "->" to: Name                    # map a state
+  header open old: Name finish on version: Version   # keep the old version
+  native morph.lifecycle.migration v1
+}

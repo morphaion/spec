@@ -15,11 +15,13 @@ type AccessRequest : Request {
   requester: Person
   approver:  Person
   system:    System
-  lifecycle requested -> approved -> granted
+  lifecycle requested, approved, granted
+  transition requested -> approved -> granted
 }
 
 type Incident : Request {
-  lifecycle reported -> triaged -> resolved
+  lifecycle reported, triaged, resolved
+  transition reported -> triaged -> resolved
 }
 
 event AccessReviewed { system: System  by: Person }

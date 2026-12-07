@@ -15,7 +15,8 @@ import morph.governance
 import morph.observe
 
 type Product : Component {
-  lifecycle announced -> on_sale -> discontinued
+  lifecycle announced, on_sale, discontinued
+  transition announced -> on_sale -> discontinued
 }
 
 # As if the design organisation had kept this model from 2001 on.

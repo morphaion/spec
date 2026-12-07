@@ -10,7 +10,8 @@ type ReviewPetition : Request {
   norm:       Norm
   against:    Norm                       # the constitutional norm invoked
   petitioner: Actor
-  lifecycle   filed -> admitted -> decided
+  lifecycle   filed, admitted, decided, inadmissible
+  transition  filed -> admitted -> decided
   transition  filed -> inadmissible { by ConstitutionalCourt }
 }
 

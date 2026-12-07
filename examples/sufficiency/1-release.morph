@@ -26,9 +26,11 @@ type Service : Component {
 type Release : Request {
   service: Service
   version: Text
-  lifecycle planned -> approved -> rolling_out -> done
+  lifecycle planned, approved, rolling_out, done, rolled_back
+  transition planned -> approved -> rolling_out -> done
   transition rolling_out -> rolled_back { by agent(Deployer) }
-  rollout: lifecycle staged -> canary -> partial -> full
+  rollout: lifecycle staged, canary, partial, full
+  transition staged -> canary -> partial -> full
 }
 
 event BuildSucceeded  { release: Release }

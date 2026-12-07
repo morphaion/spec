@@ -170,12 +170,15 @@ The only thing that changes state. Kinds: creation, change, lifecycle transition
 
 ### 4.8 Lifecycle
 
-Part of a type definition: allowed states and transitions.
+Part of a type definition: its states, and the transitions allowed between them.
 
 - Every entity type has one: Request, Component, Knowledge, Issue.
+- The states are a declared, finite set; the first is the initial state. The transitions form a graph over them, so a lifecycle may branch and loop. A transition may start from one state, from any of several, from any state, or from any state but some. A state with no transition leaving it is terminal.
+- A type may carry several independent lifecycles, each a named field. The entity is in exactly one state of each.
 - A process runs **for** one type with a lifecycle, usually a request type. Its steps declare the transitions they perform, and its end results are terminal states of that lifecycle, so where a process ended and where its subject stands always agree.
 - Request core: Draft → Ready → In progress → Verifying → Done, and from any state Revise, On hold or Cancelled. Customizable sub-flows live inside these states.
-- Transitions are event types, guarded by requirements, permitted to roles.
+- Transitions are event types, guarded by requirements, permitted to roles. A transition is performed by an actor, fired by an event or fired by time, and its completion is an event that can fire other transitions.
+- A transition may take time (a **durable** transition): it starts, is in flight, and then completes or aborts, as a step does. While it is in flight the entity stays in the source state. A condition that must keep holding aborts it when it fails, and so does its time limit; an abort leads to a declared fallback state or back to the source. See [`semantics.md`](semantics.md), section 4.1.
 - Time-triggered transitions: escalation when an SLA is breached, suspension after inactivity.
 
 ### 4.9 Time

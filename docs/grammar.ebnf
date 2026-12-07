@@ -519,25 +519,75 @@ Extension       ::= Instance
 /* ---------- D.1 Layer 1, morph.lifecycle: lifecycle, transition, guard, migrate ---------- */
 
 /* Placed among the members of a type, and as a field type. Native. */
-/* The first state is the initial state. Each arrow is an allowed
-   transition. An unnamed lifecycle is a member; a named one is a field:
-     lifecycle draft -> ready
-     mood: lifecycle 😢 -> 🙂 -> 😄 */
-LifecycleChain  ::= 'lifecycle' DeclName ( '->' DeclName )*
+/* A lifecycle lists its states, separated by commas; the first is the
+   initial state. It declares states only: every allowed step between
+   them is a transition, so the order of the list says nothing about the
+   order of the steps. An unnamed lifecycle is a member; a named one is a
+   field:
+     lifecycle draft, ready, retired
+     mood: lifecycle 😢, 🙂, 😄 */
+LifecycleStates ::= 'lifecycle' DeclName ( ',' DeclName )*
 
-/* A chain of more than two states means one step per trigger:
-     transition 😢 -> 🙂 -> 😄 on 👍 */
-Transition      ::= 'transition' StateChain TransitionBody
+/* Each arrow is an allowed step. A chain of more than two states means
+   one step per trigger. Every state named must be a state of a lifecycle
+   of the type, so a misspelled state is an error, not a new state.
+     transition draft -> ready -> retired
+     transition 😢 -> 🙂 -> 😄 on 👍
+     transition open -> closed -> open */
+Transition      ::= 'transition' Source '->' Name ( '->' Name )*
+                    ( Trigger DurableBody? | '{' TransitionClause* '}' )?
 
-StateChain      ::= Name '->' Name ( '->' Name )*
+/* Where a transition may start. A set, a wildcard or an exclusion stands
+   for one transition per source state, taken from the lifecycle of the
+   first target. The target itself is never a source, so a self-loop is
+   written out (overtime -> overtime). A wildcard reaches terminal states
+   too, which then stop being terminal; 'not' leaves them out.
+     transition [draft, submitted] -> withdrawn on Withdrawn
+     transition * -> cancelled { by role(Owner) }
+     transition not [paid, rejected] -> on_hold { by role(Owner) } */
+Source          ::= Name
+                  | StateSet                   /* any one of these states            */
+                  | '*'                        /* any state                          */
+                  | 'not' ( Name | StateSet )  /* any state but these                */
 
-TransitionBody  ::= 'on' QName ( 'where' Expr )?
+StateSet        ::= '[' Name ( ',' Name )* ']'
+
+/* What fires a transition by itself. With 'or', whichever event comes
+   first fires it; a 'where' applies to the event that came. */
+Trigger         ::= 'on' QName ( 'or' QName )* ( 'where' Expr )?
                   | 'after' Duration
-                  | '{' TransitionClause* '}'
+
+/* A transition fired by an event or by time is performed by the system:
+   it takes no 'by', 'requires' or 'when', only the clauses of a durable
+   transition. */
+DurableBody     ::= '{' DurableClause* '}'
 
 TransitionClause::= 'by' Actor ( ',' Actor )*
-                  | 'requires' ExprList
-                  | 'when' Expr
+                  | 'requires' ExprList        /* checked when it starts */
+                  | 'when' Expr                /* checked when it starts */
+                  | DurableClause
+
+/* A durable transition starts and completes as two events, like a step
+   (language 4.1). While it is in flight the subject stays in the source
+   state; 'holds' must stay true until it completes. It aborts when the
+   'within' limit passes, when 'holds' fails or when its work fails, and
+   the subject then moves to the 'else' state, or stays in the source.
+   'completes on' or a 'does' clause (from morph.process) makes a
+   transition durable, and a durable transition needs 'within'.
+     transition placed -> shipped on PaymentReceived {
+       completes on Delivered within 14d
+     }
+     transition assessed -> paid {
+       by      role(ClaimsLead)
+       does    step payout by agent(Payments)
+       within  2d
+       holds   self.amount <= self.policy.limit
+       else    rejected
+     } */
+DurableClause   ::= 'completes' 'on' QName ( 'or' QName )* ( 'where' Expr )?
+                  | 'within' Duration
+                  | 'holds' Expr
+                  | 'else' Name
 
 /* Adds a condition to every transition of the named lifecycle, wherever
    that transition is declared. */
@@ -695,13 +745,18 @@ Flow            ::= Step
 
 Step            ::= 'step' DeclName StepClause* 'irreversible'?
 
+/* Placed in a transition (morph.lifecycle): the work the transition
+   waits for. The transition completes when the step or the sub-process
+   completes, and aborts when it fails. Such a step needs no 'moves'. */
+Does            ::= 'does' ( Step | SubProcess )
+
 /* A step's own guard is 'only if', so that a 'when' inside a choose always
    starts the next branch. */
 StepClause      ::= 'by' Actor ( ',' Actor )*
                   | 'only' 'if' Expr
                   | 'requires' ExprList
                   | 'with' 'selected'
-                  | 'moves' Name '->' Name       /* the subject's transition on completion */
+                  | 'moves' Name '->' Name       /* a declared transition of the subject, performed on completion */
                   | Satisfies                   /* rules this step implements */
                   | 'records' QName ( ',' QName )* /* evidence events it records */
 

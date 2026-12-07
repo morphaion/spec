@@ -1,0 +1,12 @@
+# Layer 2. How the names of two modules correspond.
+
+module morph.vocabulary layer 2 owner role(MorphMaintainer)
+
+#   correspond sales.Customer to support.Customer as narrower
+#     because "Every sales customer can open tickets; most ticket openers have no contract"
+kind correspond "How a name in one module relates to a name in another" {
+  header left: QName to right: QName
+         as relation: same | narrower | broader | overlapping | different
+         because reason: String
+  native morph.vocabulary.correspond v1
+}

@@ -13,13 +13,15 @@ import morph.time
 type Team : Actor { }
 type Player : Actor {
   team:   Team
-  status: lifecycle bench -> on_court -> fouled_out
+  status: lifecycle bench, on_court, fouled_out
+  transition bench -> on_court -> fouled_out
 }
 
 type Game : Request {
   home: Team
   away: Team
-  lifecycle scheduled -> q1 -> q2 -> q3 -> q4 -> finished
+  lifecycle scheduled, q1, q2, q3, q4, finished, overtime
+  transition scheduled -> q1 -> q2 -> q3 -> q4 -> finished
   transition q4 -> overtime   { by role(Referee) }
   transition overtime -> overtime { by role(Referee) }
   transition overtime -> finished { by role(Referee) }

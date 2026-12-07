@@ -1,0 +1,59 @@
+# Layer 2. Collective actors, change requests and the outcomes they
+# expect.
+
+module morph.governance layer 2 owner role(MorphMaintainer)
+
+kind board "A collective actor that decides by votes" {
+  header   name: DeclName
+  optional members "[" people: list of Actor "]"
+  optional quorum count: Integer
+  optional veto holders: list of Actor
+  optional humans at least minimum: Integer
+  optional agents vote: advisory | voting
+  native   morph.governance.board v1
+}
+
+# 'must': completion requirements, checked before the request is done.
+# 'expects' and 'assumes' are below.
+kind request "A change request, written as code" {
+  header   id: RequestId title: String
+  optional goal target: Name
+  optional affects parts: list of Path
+  many     must conditions: list of Expr
+  many     outcome: expects
+  many     premise: assumes
+  optional owner who: Actor
+  optional reviewer people: list of Actor
+  native   morph.governance.request v1
+}
+
+# Outcome requirements, measured after the request is done; they never
+# block completion. On a type, a template for each instance.
+kind expects "Outcomes measured after the work is done"
+  in type {
+  header outcomes: list of Expr
+  native morph.governance.expects v1
+}
+
+# What the work rests on, confirmed or refuted when the outcome window
+# closes. On a type, a template for each instance.
+kind assumes "What the work rests on"
+  in type {
+  header assumptions: list of assumption
+  native morph.governance.assumes v1
+}
+
+# Without a comparison, a missed outcome leaves the assumption
+# inconclusive.
+kind assumption "One assumption and how it is tested" {
+  bare
+  header statement: String ( tested against test: comparison )?
+  native morph.governance.assumption v1
+}
+
+kind comparison "What an outcome is compared with" {
+  bare
+  header baseline
+  header control "(" group: Path ")"
+  native morph.governance.comparison v1
+}

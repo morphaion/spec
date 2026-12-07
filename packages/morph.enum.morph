@@ -1,0 +1,23 @@
+# Layer 1. A fixed set of values:
+#   enum Severity { minor, major, critical }
+#   tier: enum { critical, standard, internal }
+
+module morph.enum layer 1 owner role(MorphMaintainer)
+
+kind enum "A fixed set of values"
+  in module, field type {
+  header ( name: DeclName )? "{" values: list of DeclName "}"
+  native morph.enum.enum v1
+}
+
+rule EnumNamedAtTop on enum {
+  when    place = module
+  require name != none
+  because "An enumeration at the top of a module is referred to by its name"
+}
+
+rule EnumInlineUnnamed on enum {
+  when    place = field_type
+  require name = none
+  because "An inline enumeration belongs to its field; the field gives the name"
+}

@@ -44,7 +44,8 @@ import morph.lifecycle
 
 type Task {
   title: Text
-  lifecycle todo -> doing -> done
+  lifecycle  todo, doing, done
+  transition todo -> doing -> done
 }
 ```
 
@@ -58,7 +59,9 @@ type Issue : Request {
   title:    Text
   severity: enum { minor, major, critical }
   assignee: Actor
-  lifecycle open -> in_progress -> resolved -> closed
+  lifecycle  open, in_progress, resolved, closed
+  transition open -> in_progress -> resolved -> closed
+  transition resolved -> in_progress              # reopened
 }
 
 rule CriticalIsAssigned on Issue {
@@ -80,7 +83,8 @@ event Stopped { pump: Pump }
 
 type Pump : Component {
   serial: Text
-  lifecycle designed -> built -> installed -> in_service -> retired
+  lifecycle  designed, built, installed, in_service, retired
+  transition designed -> built -> installed -> in_service -> retired
 }
 
 clock running_hours for Pump {
@@ -174,7 +178,7 @@ Someone is sad. Someone else tells a joke. Each liked joke lifts their mood one 
 import morph.lifecycle
 
 type Person : Actor {
-  mood: lifecycle 😢 -> 🙂 -> 😄
+  mood: lifecycle 😢, 🙂, 😄
 }
 
 event Joke { by: Person  text: Text }
@@ -185,7 +189,7 @@ extend Person {
 }
 ```
 
-Nothing here is specific to business. A type has a state (`mood`), events happen (`Joke`, `👍`), and a transition fires on its own when a matching event arrives. A chain such as `😢 -> 🙂 -> 😄` means one step per event. When it fires, the system records the change as an event whose cause is the `👍`, so the question "how was this person at 20:15 yesterday, and why?" has an exact answer. Orders, claims and deployments work the same way.
+Nothing here is specific to business. A type has a state (`mood`), events happen (`Joke`, `👍`), and a transition fires on its own when a matching event arrives. The lifecycle lists the states; transitions say which steps between them are allowed. A chain such as `😢 -> 🙂 -> 😄` means one step per event. When it fires, the system records the change as an event whose cause is the `👍`, so the question "how was this person at 20:15 yesterday, and why?" has an exact answer. Orders, claims and deployments work the same way.
 
 ### Definitions in parts
 
@@ -198,7 +202,7 @@ event Ache   { by: Person  part: BodyPart }
 event Relief { by: Person }
 
 extend Person {
-  body: lifecycle fine -> 🤕
+  body: lifecycle fine, 🤕
   transition fine -> 🤕 on Ache   where Ache.by = self
   transition 🤕 -> fine on Relief where Relief.by = self
 
@@ -213,7 +217,7 @@ How parts are aggregated:
 - **Union.** Fields, lifecycles, transitions and guards from all parts are combined. The same transition declared in two parts is one transition whose guards are joined with `and`.
 - **Parts never undo each other.** A part may add new members and new conditions, but never removes a member or weakens a condition that another part declares. Removing something means editing the part that declared it, and that edit shows up as a change to that owner.
 - **Order does not matter.** The result is the same whatever order files are read in, so parts can be split and moved freely.
-- **Conflicts are errors.** Two parts that declare the same field with different types, or the same state in different orders, fail `morph check`.
+- **Conflicts are errors.** Two parts that declare the same field with different types, or the same lifecycle with different initial states, fail `morph check`.
 - **Seeing the whole.** `morph render Person` shows the aggregated definition, with every line marked with the part it came from.
 
 What the change means at run time:
@@ -229,24 +233,50 @@ What the change means at run time:
 type Payment : Component {
   amount:    Money
   initiator: Actor
-  lifecycle  draft -> ready -> active -> deprecated
+  lifecycle  draft, ready, active, deprecated
+  transition draft -> ready -> active -> deprecated
 }
 
 enum Severity { minor, major, critical }
 ```
 
-A `type` compiles to a `TypeDefined` (or `TypeRevised`) event. Its parts may be spread over several `extend` blocks (see above). The model numbers each revision of a type; when a revision changes existing states, a `migrate` block says how existing instances enter it, as it does for a process. `lifecycle` lists states and allowed transitions; guards and roles are added with `transition` blocks when needed:
+A `type` compiles to a `TypeDefined` (or `TypeRevised`) event. Its parts may be spread over several `extend` blocks (see above). The model numbers each revision of a type; when a revision changes existing states, a `migrate` block says how existing instances enter it, as it does for a process. `lifecycle` lists the states, separated by commas; the first is the initial state. `transition` declares the allowed steps between them, as a chain or one at a time, with guards and roles when needed. The order of the list says nothing about the order of the steps, so a lifecycle may branch and loop:
 
 ```
 type Claim : Request {
   amount: Money
-  lifecycle draft -> submitted -> assessed -> paid
+  lifecycle  draft, submitted, assessed, paid, rejected
+  transition draft -> submitted -> assessed
+  transition assessed -> submitted                    # sent back for documents
+  transition assessed -> rejected { by role(ClaimsLead) }
   transition assessed -> paid {
     by       role(ClaimsLead)
     requires assessment.done, fraud_check.passed
   }
 }
 ```
+
+Every state a transition names must be in a lifecycle of the type, so a misspelled state is an error, not a new state. A state with no transition leaving it is terminal.
+
+A transition may start from more than one state:
+
+```
+type Ticket : Request {
+  lifecycle  open, in_progress, waiting, resolved, closed, spam
+  transition open -> in_progress -> resolved -> closed
+  transition in_progress -> waiting -> in_progress
+  transition [in_progress, waiting] -> open { by role(Support) }   # back to the queue
+  transition waiting -> resolved after 14d
+  transition resolved -> in_progress on CustomerReplied or ReopenRequested
+  transition not closed -> spam { by role(Support) }
+}
+```
+
+- **`[a, b] -> c`**: from any one of the listed states.
+- **`* -> c`**: from any state of the lifecycle. A wildcard reaches terminal states too, which then stop being terminal.
+- **`not a -> c`**, **`not [a, b] -> c`**: from any state but the ones named.
+- Each form stands for one transition per source state. The target is never its own source; a self-loop is written out (`overtime -> overtime`).
+- **`on A or B`**: whichever event comes first fires the transition. A `where` applies to the event that came.
 
 ### Events and reactions
 
@@ -263,14 +293,60 @@ A transition can be performed by an actor (`by role(...)`), fired by time (`afte
 
 ```
 type Order : Request {
-  lifecycle placed -> paid -> shipped
+  lifecycle  placed, paid, shipped
 
   transition placed -> paid on PaymentReceived
     where PaymentReceived.order = self and PaymentReceived.amount >= self.total
+  transition paid -> shipped { by role(Warehouse) }
 }
 ```
 
+A transition is itself an event, so other transitions can react to it. A completed transition into state `s` of type `T` is the event `T.s` (for a named lifecycle, `T.field.s`), with the fields `subject`, `from` and `to`:
+
+```
+type Invoice : Knowledge {
+  order: Order
+  lifecycle  pending, due
+  transition pending -> due on Order.shipped where Order.shipped.subject = self.order
+}
+```
+
+Reactions never chain without end: the graph from event type to transition to event type must be acyclic ([`semantics.md`](semantics.md), section 6).
+
 A type may carry more than one lifecycle, each as a named field (`mood: lifecycle …`), when an entity has independent states.
+
+### Transitions that take time
+
+A transition can take time: a payout runs for days, a delivery waits for the courier. Such a transition is **durable**. Like a step (section 4.1) it is two events, started and completed; it is synchronous only when both land in one event group. While it is in flight the subject stays in its source state, so "where was the claim at 20:15?" has an honest answer: *assessed, with a payout in flight*, not *paid*.
+
+```
+extend Claim {
+  transition assessed -> paid {
+    by       role(ClaimsLead)
+    requires fraud_check.passed                   # checked when it starts
+    does     step payout by agent(Payments)       # the work it waits for
+    within   2d
+    holds    self.amount <= self.policy.limit     # checked until it completes
+    else     rejected                             # where an abort lands
+  }
+}
+
+type Parcel : Component {
+  lifecycle  ready, delivered, lost
+  transition ready -> delivered on Dispatched where Dispatched.parcel = self {
+    completes on DeliveryConfirmed or PickedUpAtLocker
+    within   14d
+    else     lost
+  }
+}
+```
+
+- **Start.** An actor (`by`), an event (`on`) or time (`after`) starts the transition. `requires` and `when` are checked once, at the start; if they fail, it does not start.
+- **Completion.** `completes on` waits for an event; `does` (from `morph.process`) waits for a step or a sub-process. A durable transition always has `within`, so it always ends.
+- **Stopping.** There are three checks, at three moments. `requires` and `when` stop the start. An `invariant` rejects any event group that would break it, so nothing is recorded. `holds` is checked while the transition is in flight: when it becomes false, the transition aborts. It also aborts when `within` passes or its work fails. The subject then moves to the `else` state, or stays in the source. The start and the abort both stay recorded, and outside effects are undone by the step's compensation (section 4.2).
+- **Events.** A durable transition into `paid` records `Claim.paid.started`, then `Claim.paid` or `Claim.paid.aborted`. Other transitions react to any of them with `on`.
+- **One at a time.** At most one transition of a lifecycle is in flight. Starting another transition of the same lifecycle meanwhile is rejected; the one in flight ends only by completing or aborting.
+- **Steps and transitions.** A process step that performs a transition names it with `moves a -> b`, which must be a declared transition. A transition with `does` already names its work, so no step moves it.
 
 ### Relations
 
@@ -664,7 +740,7 @@ In the model, only events change state. A step is therefore two events: **starte
 - **Synchronous:** start and completion land in one atomic event group. An adapter call either returns within its timeout and the step completes, or the whole group is not applied.
 - **Asynchronous:** start and completion are separate events, minutes or weeks apart.
 
-Where a process instance currently stands (its *marking*: which steps are active, which are complete) is derived from these events, like any other state.
+Where a process instance currently stands (its *marking*: which steps are active, which are complete) is derived from these events, like any other state. A durable transition (section 3) has the same two events.
 
 ### 4.2 Constructs
 
@@ -719,7 +795,7 @@ first {
 
 Whichever happens first wins; the other branches are withdrawn.
 
-**Blocks and ending.** A branch holds one flow or a block of flows in braces. A process runs `for` one type with a lifecycle, usually a request type. A step that changes the subject's state says so with `moves a -> b`. `end <state>` finishes the instance, withdraws everything still running and moves the subject into that terminal state of its lifecycle. `morph check` proves that the state is terminal and reachable from wherever the `end` stands, so where a process ended and where its subject stands always agree:
+**Blocks and ending.** A branch holds one flow or a block of flows in braces. A process runs `for` one type with a lifecycle, usually a request type. A step that changes the subject's state says so with `moves a -> b`, naming one of the subject's declared transitions. `end <state>` finishes the instance, withdraws everything still running and moves the subject into that terminal state of its lifecycle. `morph check` proves that the state is terminal and reachable from wherever the `end` stands, so where a process ended and where its subject stands always agree:
 
 ```
 first {
@@ -887,7 +963,8 @@ Keywords are fixed and English. Names are free: any identifier the modeller choo
 ```
 type Schadensfall : Request {
   betrag: Money
-  lifecycle gemeldet -> geprüft -> bezahlt
+  lifecycle  gemeldet, geprüft, bezahlt
+  transition gemeldet -> geprüft -> bezahlt
 }
 
 process 審査 v1 {
@@ -923,7 +1000,8 @@ module sales owner role(SalesArchitect)
 
 type Customer "A company we sell to, from first contact to the end of the contract" : Actor {
   contract_value: Money
-  stage: lifecycle prospect -> won -> churned
+  stage: lifecycle prospect, won, churned
+  transition prospect -> won -> churned
 }
 ```
 
@@ -969,7 +1047,8 @@ module sales
 type Client renamed from Customer
   "A company we sell to, from first contact to the end of the contract" : Actor {
   contract_value: Money
-  stage: lifecycle prospect -> signed renamed from won -> churned
+  stage: lifecycle prospect, signed renamed from won, churned
+  transition prospect -> signed -> churned
 }
 ```
 
@@ -1069,7 +1148,7 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | Morph construct | Formal object | What it makes provable |
 |---|---|---|
 | `type` + fields + relations | A sort in a typed graph schema (a category of types and relation labels) | Every relation in the model connects allowed types |
-| `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles | Which states are reachable; no instance gets stuck |
+| `lifecycle`, `transition` | A labelled transition system: states, transitions, guards, roles. A set, wildcard or exclusion as source is one transition per source state; a durable transition is a start and a completion or abort, with an in-flight marker on the source state | Which states are reachable and which are terminal; no instance gets stuck; every durable transition ends |
 | `type` with `extend` parts | The merge of all parts: union of members, conjunction of guards | The aggregate does not depend on the order of parts; a part can never remove another part's members or weaken its guards |
 | `event`, `transition … on` | Event types as sorts; reactions as transitions labelled by an event type and a guard | At most one reaction fires per event and entity; reactions cannot trigger each other in an endless loop |
 | `process` with `step`, `only if`, `requires` | A workflow net (a Petri net with one start and one end place) | Soundness: every case can finish, nothing is left running, no dead steps |
@@ -1107,6 +1186,8 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Rule conflicts:** do two rules require incompatible conditions on the same component?
 - **Migration coverage:** does every state of the old version map to a state of the new one?
 - **Responsibility gaps:** does every transition have at least one role permitted to perform it, or an event or a time that fires it?
+- **States:** is every state that a transition, an `else` or a `moves` names declared in a lifecycle? Does a wildcard leave a lifecycle without a terminal state?
+- **Durable transitions:** does every durable transition have `within`, and is no transition both moved by a step and given a `does`?
 - **Part conflicts:** do two parts of one type declare the same field or lifecycle differently?
 - **Reaction conflicts:** can one event enable two transitions of the same entity at once, or can reactions keep triggering each other without end?
 - **Aggregate recursion:** does an aggregate depend, directly or through derivations, on its own result?

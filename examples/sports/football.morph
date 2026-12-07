@@ -15,15 +15,17 @@ type Team : Actor { }
 type Player : Actor {
   team:   Team
   number: Integer
-  status: lifecycle bench -> on_pitch -> substituted
+  status: lifecycle bench, on_pitch, substituted, sent_off
+  transition bench -> on_pitch -> substituted
   transition on_pitch -> sent_off { by role(Referee) }
 }
 
 type Match : Request {
   home:  Team
   away:  Team
-  lifecycle scheduled -> first_half -> half_time -> second_half
-            -> full_time
+  lifecycle scheduled, first_half, half_time, second_half, full_time,
+            extra_time, penalties, finished
+  transition scheduled -> first_half -> half_time -> second_half -> full_time
   transition full_time -> extra_time  { by role(Referee) }
   transition extra_time -> penalties  { by role(Referee) }
   transition full_time  -> finished   { by role(Referee) }
