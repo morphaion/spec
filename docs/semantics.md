@@ -56,6 +56,15 @@ A clock measures how long something has been going on, counting only the time it
 - **Decidable.** Elapsed time is piecewise linear in time, and a deadline is the first moment it reaches a constant, so conditions on clocks stay inside linear arithmetic.
 - **Timers on clocks.** A process timer may run on a clock (`after 45m on GameClock`). Because a clock can stop forever, such a timer is not a guaranteed trigger: `morph check` accepts it as the only way out of a wait or window only if a wall-clock timer competes with it.
 
+### 1.6 Durations
+
+A duration is written in fixed units (`ms`, `s`, `m`, `h`, `d`, `w`), in calendar units (`mo`, `y`), or both (`1y6mo`, `2h30m`).
+
+- **Fixed units** have one length: a day is 24 hours of elapsed time, a week seven days. In a calendar (`within 2d in BusinessDays`) they count only the time the calendar covers.
+- **Calendar units** have none: a month is 28 to 31 days, a year 365 or 366. Added to a moment, they move it on the calendar: `t + 1mo` is the same day of the next month, or its last day if that month is shorter (31 January + 1mo = 28 or 29 February), and `t + 1y` the same date a year later (29 February + 1y = 28 February). The months are added first, then the fixed part.
+- **Value.** A duration is a pair (*months*, *fixed length*), with `y` = 12 `mo`. Sums and multiples by a constant work on each part, so they stay linear.
+- **Comparison.** Two durations whose parts are of one sort (both calendar, or both fixed) are compared by their parts: `retention >= 10y` and `retention <= 5y` are 120 ≤ *months* ≤ 60, a conflict the check of 2.4 finds. A comparison that mixes the sorts (`10y` against `3650d`) is decided at the moment the duration starts from, when there is one; without one it holds only if it holds from every start, and is otherwise unknown.
+
 ## 2. Evaluation
 
 ### 2.1 Three values for requirements

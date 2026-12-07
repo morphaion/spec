@@ -117,5 +117,5 @@ request REL-212 "Payment service 4.8: faster card authorization" {
   assumes  "Most authorization latency comes from the fraud score call"
              tested against baseline
   owner    agent(Coder)
-  reviewer @ayse
+  reviewer @john_doe
 }

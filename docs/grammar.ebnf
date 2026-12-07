@@ -69,8 +69,12 @@ File            ::= LanguageVersion? ModuleDecl? Import* Definition*
 LanguageVersion ::= 'morph' Version
 
 /* Modules keep names apart: sales.Customer and support.Customer are two
-   different types, each with its own meaning. */
-ModuleDecl      ::= 'module' QName Origin? ( 'owner' Actor )?
+   different types, each with its own meaning. A package, a module that
+   declares kinds for others to import, states its layer (1 or higher;
+   layer 0 is the kernel). It may use only packages of its own layer or a
+   lower one (part C).
+     module morph.lifecycle layer 1 owner role(MorphMaintainer)          */
+ModuleDecl      ::= 'module' QName ( 'layer' Integer )? Origin? ( 'owner' Actor )?
 
 /* import billing                    then billing.Invoice
    import billing.Invoice as Bill   then Bill
@@ -191,7 +195,7 @@ Param           ::= Name ( ':' QName )?
 
 /* ---------- A.7 Actors ---------- */
 
-Actor           ::= Mention                 /* a person: @ayse            */
+Actor           ::= Mention                 /* a person: @john_doe         */
                   | 'agent' '(' Name ')'    /* an agent                    */
                   | 'role' '(' Name ')'     /* anyone holding a role       */
                   | QName                   /* a board or other collective */
@@ -337,10 +341,15 @@ Money           ::= Number Whitespace CurrencyCode
 
 CurrencyCode    ::= [A-Z] [A-Z] [A-Z]
 
-/* No space between the number and the unit: 30s, 5m, 48h, 7d, 2w */
-Duration        ::= Number DurationUnit
+/* No space between the number and the unit: 30s, 5m, 48h, 7d, 2w, 10y.
+   Parts may be joined, largest unit first, each unit at most once:
+   2h30m, 1y6mo, 1d12h. 'mo' and 'y' are calendar units with no fixed
+   length; the others are fixed (semantics 1.6). */
+Duration        ::= DurationPart+
 
-DurationUnit    ::= 'ms' | 's' | 'm' | 'h' | 'd' | 'w'
+DurationPart    ::= Number DurationUnit
+
+DurationUnit    ::= 'y' | 'mo' | 'w' | 'd' | 'h' | 'm' | 's' | 'ms'
 
 
 /* ---------- B.4 Versions, identifiers and mentions ---------- */
@@ -351,7 +360,7 @@ Version         ::= 'v' Digit+ ( '.' Digit+ )*
 /* REQ-481 */
 RequestId       ::= [A-Z]+ '-' Digit+
 
-/* @ayse */
+/* @john_doe */
 Mention         ::= '@' Word
 
 
@@ -424,6 +433,13 @@ Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
    appear. Clauses are written inside '{ … }' after the header, or
    directly after it when the kind says 'body inline'.
 
+   'bare' marks a kind whose instances are written without the kind's
+   name: the header pattern starts at once. A bare kind has no place of
+   its own; it is used only as the type of a slot in another kind, as
+   lifecycle_state is in lifecycle:
+     header states: list of lifecycle_state
+   Its headers must differ within two tokens, like any kind's.
+
    The meaning comes from exactly one of:
      'native'  an engine capability, by name and version. Importing the
                package fails morph check when the engine does not offer
@@ -445,20 +461,25 @@ Place           ::= 'module'
 KindItem        ::= 'header' Pattern
                   | ( 'once' | 'optional' | 'many' ) Pattern
                   | 'body' 'inline'
+                  | 'bare'
                   | 'native' QName Version
                   | 'means' '{' Definition* '}'
 
 /* A pattern is a sequence of contextual keywords, literal symbols and
    slots. A literal symbol is written as a string, so that the symbols of
-   the pattern language itself stay apart:
+   the pattern language itself stay apart. A group in parentheses is
+   optional ('?'), repeated zero or more times ('*') or one or more times
+   ('+'); a slot in a repeated group collects every value it matches:
      header from: Name "->" to: Name ( on trigger: QName ( where condition: Expr )? )?
+     header event: QName ( or more: QName )*
 */
 Pattern         ::= PatternItem+
 
 PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
                   | Name                     /* a contextual keyword     */
                   | String                   /* a literal symbol: "->"   */
-                  | '(' PatternItem+ ')' '?' /* an optional group        */
+                  | '(' PatternItem+ ')' ( '?' | '*' | '+' )
+                                             /* a group: optional, or repeated */
 
 /* A slot is one of the kernel's categories, a reference to a definition
    of a given type, a choice of words, or a list of one of these, written

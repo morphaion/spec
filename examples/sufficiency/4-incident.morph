@@ -55,7 +55,7 @@ calendar BusinessDays {
 }
 
 schedule PrimaryOnCall for role(OnCall)
-  rotates [@ayse, @mehmet, @deniz] every 1w starting "2026-12-07 09:00"
+  rotates [@john_doe, @jane_doe, @richard_roe] every 1w starting "2026-12-07 09:00"
 
 requirement AckSev1 on Incident {
   when    severity = sev1

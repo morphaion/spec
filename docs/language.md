@@ -132,6 +132,8 @@ kind clock "Time that runs only while something is going on" {
 }
 ```
 
+A package states its layer in its module line (`module morph.time layer 3`) and may use only packages of its own layer or a lower one. A kind that only ever appears inside another kind is marked `bare`: its instances are written without the kind's name. `lifecycle_state` is one: in `lifecycle draft, in_progress { coding, review }, done` each state is an instance of it.
+
 A kind gets its meaning in one of two ways:
 
 - **`native`**: an engine capability, named and versioned. Lifecycles, processes, clocks, calendars and metrics need the run time, so their meaning lives in the engine. Importing a package whose capability the engine does not offer fails `morph check`.
@@ -605,7 +607,7 @@ calendar BusinessDays {
 }
 
 schedule PrimaryOnCall for role(OnCall)
-  rotates [@ayse, @mehmet, @deniz] every 1w starting "2026-12-07 09:00" in BusinessDays
+  rotates [@john_doe, @jane_doe, @richard_roe] every 1w starting "2026-12-07 09:00" in BusinessDays
 
 rule NoDeployInFreeze on Release {
   require DeployStarted.valid_at not in ReleaseFreeze
@@ -709,9 +711,9 @@ A process is a Component whose steps are child components joined by flow relatio
 
 ```
 board ArchitectureBoard {
-  members [@ayse, @mehmet, @deniz, agent(Reviewer)]
+  members [@john_doe, @jane_doe, @richard_roe, agent(Reviewer)]
   quorum  3
-  veto    @deniz
+  veto    @richard_roe
   humans  at least 1
   agents  advisory
 }
@@ -730,7 +732,7 @@ request REQ-481 "Bulk payments" {
   assumes  "Most manual payment work is single payments entered one by one"
              tested against baseline
   owner    agent(Coder)
-  reviewer @ayse
+  reviewer @john_doe
 }
 ```
 

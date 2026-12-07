@@ -20,7 +20,7 @@ The standard can be shared by many organizations. The interpretation and the pra
 morph check --against standard.morph
 
 ✗ refuted     A.5.3   AccessManagement lets the requester approve
-                      counterexample: @ali requests, @ali approves
+                      counterexample: @john_doe requests, @john_doe approves
 ✗ refuted     A.5.18  YearlyAccessReview is not guaranteed by AccessReview
                       counterexample: system.tier = internal → skip_review
 ✗ no evidence A.5.24  IncidentHandling.triage satisfies IncidentsAreRecorded

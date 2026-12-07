@@ -33,7 +33,7 @@ calendar Season {
 # Understudies: the same pattern as on-call rotations. Who plays Iris on
 # a given night is an exact question, answered by events.
 schedule IrisCover for role(Iris)
-  rotates [@selin, @deniz] every 1w starting "2027-03-09 19:00" in Season
+  rotates [@jane_doe, @richard_roe] every 1w starting "2027-03-09 19:00" in Season
 
 rule NoRecastInTechWeek on Performer {
   require PlaysChanged.valid_at not in Season
