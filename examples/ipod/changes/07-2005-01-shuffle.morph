@@ -1,0 +1,21 @@
+# Change 7, valid from 2005-01 (s): the shuffle, without a screen.
+
+module ipod
+
+request IPD-7 "A cheap player without a screen" {
+  goal     GOAL-2
+  affects  Screen, Line
+  must     tests.pass, LabTests
+  expects  units_shipped(shuffle) > 1000000 within 365d of done
+  assumes  "Many buyers shuffle anyway and do not need a screen" tested against control(mini)
+  owner    role(ProductMarketing)
+  reviewer role(ProductBoard)
+}
+
+enum Screen { mono, color, none }
+
+rule ScreenUnlessShuffle on IPod {
+  when    line != shuffle
+  require screen != none
+  because "Every iPod but the shuffle has a screen (true of every model in this case)"
+}

@@ -1,0 +1,13 @@
+# Change 9, valid from 2005-09 (s): the nano supersedes the mini.
+
+module ipod
+
+request IPD-9 "Replace the mini with the nano" {
+  goal     GOAL-2
+  affects  Line
+  must     tests.pass, LabTests
+  expects  units_shipped(nano) > units_shipped(mini) within 365d of done
+  assumes  "Flash memory makes a thinner player than the mini's small disk" tested against control(mini)
+  owner    role(ProductBoard)
+  reviewer role(ProductBoard)
+}

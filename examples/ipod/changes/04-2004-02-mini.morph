@@ -1,0 +1,16 @@
+# Change 4, valid from 2004-02 (s): the mini brings the click wheel.
+# The feature is knowledge; products reuse it with valid times.
+
+module ipod
+
+request IPD-4 "A smaller line with a click wheel" {
+  goal     GOAL-2
+  affects  Input, Line
+  must     tests.pass, LabTests, weight_g(mini) < 110
+  expects  units_shipped(mini) > 1000000 within 365d of done
+  assumes  "A smaller, coloured player reaches buyers the classic does not" tested against control(classic)
+  owner    role(IndustrialDesign)
+  reviewer role(ProductBoard)
+}
+
+enum Input { scroll_wheel, touch_wheel, click_wheel }

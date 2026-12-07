@@ -1,0 +1,16 @@
+# Change 6, valid from 2004-10: the iPod Photo, a separate model with a
+# colour screen. Revision of Screen: one value added.
+
+module ipod
+
+request IPD-6 "A model with a colour screen for photos" {
+  goal     GOAL-2
+  affects  Screen, IPod
+  must     tests.pass, LabTests, battery_hours >= 15
+  expects  units_shipped(photo) > 300000 within 270d of done
+  assumes  "Owners want to carry their photos too"
+  owner    role(ProductMarketing)
+  reviewer role(ProductBoard)
+}
+
+enum Screen { mono, color }

@@ -1,0 +1,27 @@
+# Change 10, valid from 2005-10: the 5G plays video. Revision 2 of IPod:
+# a new field. Existing products enter it with plays_video = false.
+
+module ipod
+
+request IPD-10 "Play video" {
+  goal     GOAL-1
+  affects  IPod
+  must     tests.pass, LabTests, battery_hours >= 14
+  expects  units_shipped(classic) > 1000000 within 365d of done
+  assumes  "Owners will buy and watch video on a 2.5-inch screen"
+  owner    role(HardwareEngineering)
+  reviewer role(ProductBoard)
+}
+
+type IPod : Product {
+  line:        Line
+  input:       Input
+  screen:      Screen
+  storage_gb:  Integer
+  port:        Port
+  plays_video: Boolean
+
+  migrate from v1 {
+    plays_video = false
+  }
+}

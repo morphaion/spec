@@ -1,0 +1,16 @@
+# Change 3, valid from 2003-04: the 3G moves to the dock connector and
+# puts its buttons in a row above the wheel.
+
+module ipod
+
+request IPD-3 "Move to a dock connector" {
+  goal     GOAL-1
+  affects  Port, IPod
+  must     tests.pass, LabTests
+  expects  units_shipped(classic) > 500000 within 365d of done
+  assumes  "One connector for power, sync and accessories widens the accessory market"
+  owner    role(HardwareEngineering)
+  reviewer role(ProductBoard)
+}
+
+enum Port { firewire, dock_30pin }

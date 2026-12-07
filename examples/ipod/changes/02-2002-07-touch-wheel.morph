@@ -1,0 +1,17 @@
+# Change 2, valid from 2002-07: the 2G replaces the mechanical scroll
+# wheel with a touch wheel. Revision of Input: one value added.
+# Products already sold keep scroll_wheel (axiom 6); no migrate needed.
+
+module ipod
+
+request IPD-2 "Replace the mechanical wheel with a touch wheel" {
+  goal     GOAL-1
+  affects  Input, IPod
+  must     tests.pass, LabTests
+  expects  return_rate(classic) < 3% within 180d of done
+  assumes  "Moving parts in the wheel cause most returns" tested against baseline
+  owner    role(IndustrialDesign)
+  reviewer role(ProductBoard)
+}
+
+enum Input { scroll_wheel, touch_wheel }

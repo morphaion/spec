@@ -1,0 +1,29 @@
+# Change 1, valid from 2001-10: the first iPod.
+# Later changes revise these definitions one at a time; each file is
+# applied after the one before it (morph plan, then apply), never
+# loaded together with the others. The facts of each step are recorded
+# by changes/replay.sh.
+
+module ipod
+
+request IPD-1 "The first player: 1,000 songs in a pocket" {
+  goal     GOAL-1
+  affects  IPod
+  must     tests.pass, LabTests
+  expects  return_rate(classic) < 5% within 180d of done
+  assumes  "People want their whole library with them, not a playlist" tested against baseline
+  owner    role(HardwareEngineering)
+  reviewer role(ProductBoard)
+}
+
+enum Input  { scroll_wheel }
+enum Screen { mono }
+enum Port   { firewire }
+
+type IPod : Product {
+  line:        Line
+  input:      Input
+  screen:     Screen
+  storage_gb: Integer
+  port:       Port
+}

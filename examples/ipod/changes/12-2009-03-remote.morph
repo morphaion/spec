@@ -1,0 +1,16 @@
+# Change 12, valid from 2009-03 (s): the shuffle 3G has no controls on
+# the player; it is driven from the headphone cable.
+
+module ipod
+
+request IPD-12 "A shuffle driven from the headphone cable" {
+  goal     GOAL-2
+  affects  Input, Line
+  must     tests.pass, LabTests
+  expects  return_rate(shuffle) < 3% within 180d of done
+  assumes  "Buyers accept controls on the cable" tested against baseline
+  owner    role(IndustrialDesign)
+  reviewer role(ProductBoard)
+}
+
+enum Input { scroll_wheel, touch_wheel, click_wheel, touchscreen, cable_remote }

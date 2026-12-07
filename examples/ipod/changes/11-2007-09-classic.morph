@@ -1,0 +1,18 @@
+# Change 11, valid from 2007-09: the line is renamed "iPod classic" and
+# the iPod touch arrives with a touchscreen. The rename is of a product
+# line, an instance, so it is a fact recorded by replay.sh, not a change
+# of the type: the touch, nano and shuffle are IPods too.
+
+module ipod
+
+request IPD-11 "Rename the line to iPod classic and add a touchscreen player" {
+  goal     GOAL-2
+  affects  IPod, Input, Line
+  must     tests.pass, LabTests
+  expects  count(l for l in Line where l.state = on_sale) >= 4 within 365d of done
+  assumes  "A touchscreen player becomes the main iPod; the disk player keeps buyers who need capacity"
+  owner    role(ProductBoard)
+  reviewer role(ProductBoard)
+}
+
+enum Input { scroll_wheel, touch_wheel, click_wheel, touchscreen }

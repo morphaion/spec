@@ -2,7 +2,7 @@
 
 Morph examples that test the model against real kinds of work. Most are **sufficiency tests**: a domain written in Morph as it really runs, with every place the model cannot express marked `GAP-n` and recorded in the case's README. None has been run through a parser yet; `core` does not have one.
 
-Status on 2026-12-07: thirteen cases plus the ISO 27001 example, no new primitive or concept needed so far. Gaps found: 37 in total, 15 resolved and written into the model.
+Status on 2026-12-07: thirteen cases plus the ISO 27001 example, no new primitive or concept needed so far. Gaps found: 38 in total, 15 resolved and written into the model.
 
 ## Cases
 
@@ -18,7 +18,7 @@ Status on 2026-12-07: thirteen cases plus the ISO 27001 example, no new primitiv
 | 10 | [`whitepaper/`](whitepaper/README.md) | The Morphaion white paper itself: its claims, the cases as evidence, the technical review | The model found a real drift between the paper and the spec; arguments and the link from text to meaning are missing | 3, 1 resolved (A2) |
 | 11 | [`chemistry/`](chemistry/README.md) | A chain reaction with twelve molecules (6 H₂, 6 Cl₂): reactions, conservation of atoms, the chain traced through causes | The deterministic side fits, because a reaction network is a Petri net; cycles that end and questions about every possible run do not | 4, open |
 | 12 | [`shortest-path/`](shortest-path/README.md) | An algorithm: shortest routes in a road network that changes through events | Distances, next hops and rules over them fit; the natural recursive definition through `min` does not | 1, open |
-| 13 | [`ipod/`](ipod/README.md) | The iPod's design history, 2001–2022, from Wikipedia: generations, input mechanisms, merges, a rename, the family of lines | Real history fits the evolution axioms (migration, rename, merge); shape stays out; variants are missing again | 1 new (I1) + P2 again, open |
+| 13 | [`ipod/`](ipod/README.md) | The iPod's design history, 2001–2022, from Wikipedia: generations, input mechanisms, merges, a rename, the family of lines | Real history replays like migrations to one end state (migration, merge); shape stays out; variants are missing again | 2 new (I1, I2) + P2 again, open |
 
 ## Gaps that recur
 

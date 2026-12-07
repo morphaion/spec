@@ -1,0 +1,14 @@
+# Change 5, valid from 2004-07: the classic 4G takes the click wheel
+# from the mini, five months later. No definition changes; only facts.
+
+module ipod
+
+request IPD-5 "Bring the click wheel to the classic" {
+  goal     GOAL-1
+  affects  IPod
+  must     tests.pass, LabTests
+  expects  return_rate(classic) < 3% within 180d of done
+  assumes  "A wheel with the buttons under it is easier than buttons in a row" tested against baseline
+  owner    role(IndustrialDesign)
+  reviewer role(ProductBoard)
+}

@@ -1,0 +1,16 @@
+# Change 8, valid from 2005-06: the iPod Photo becomes part of the main
+# line. Both were instances of IPod, so this is an identity merge of
+# products (axiom 16), a fact, not a change of definitions: before the
+# valid time there are two histories, after it one.
+
+module ipod
+
+request IPD-8 "Fold the Photo into the main line" {
+  goal     GOAL-2
+  affects  IPod
+  must     tests.pass
+  expects  return_rate(classic) < 3% within 180d of done
+  assumes  "Colour is cheap enough for every classic"
+  owner    role(ProductBoard)
+  reviewer role(ProductBoard)
+}

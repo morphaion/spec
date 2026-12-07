@@ -13,58 +13,66 @@ type Product : Component {
   lifecycle announced -> on_sale -> discontinued
 }
 
-enum Input   { scroll_wheel, touch_wheel, click_wheel, touchscreen, cable_remote }
-enum Screen  { mono, color, none }
-enum Port    { firewire, dock_30pin }
+# As if the design organisation had kept this model from 2001 on.
+# Dates and design facts come from the sources. The goals, requests,
+# roles, assumptions, requirements and thresholds below and in changes/
+# are invented to show what the model would hold; they claim nothing
+# about Apple's real reasons, people or process.
 
-# One type, revised over time. Each generation is a revision of the type
-# (TypeRevised events with their valid time), not a new type: the model
-# counts the versions (language 3, "a new version, without writing one").
-type IPod : Product {
-  input:      Input
-  screen:     Screen
-  storage_gb: Integer
-  port:       Port
-  plays_video: Boolean
+
+# Roles used below: IndustrialDesign, HardwareEngineering,
+# ProductMarketing, ProductBoard. Actors gain them through events.
+
+metric units_shipped on Line from port(Sales)
+  query "units shipped in the quarter" every 90d
+metric return_rate on Product from port(Service)
+  query "returns / units sold, last quarter" unit % every 90d
+metric battery_hours on Product from port(Lab)
+  query "audio playback, full charge to empty" unit h
+metric weight_g on Product from port(Lab)
+  query "weight as shipped" unit g
+
+# Goals are requests whose requirements are all outcomes.
+request GOAL-1 "A music player people carry everywhere" {
+  expects units_shipped(classic) > 1000000 within 1095d of done
+  owner   role(ProductBoard)
 }
 
-# The classic line as a sequence of revisions. Each line is one
-# TypeRevised (or ProductReleased) event; valid time = announcement.
-#
-#   2001-10  1G  scroll_wheel (mechanical)  mono   5 GB    firewire
-#   2002-07  2G  touch_wheel                mono   10/20   firewire
-#   2003-04  3G  touch_wheel, buttons in a row     mono   10-40   dock_30pin
-#   2004-07  4G  click_wheel  (from the mini)      mono   20/40
-#   2004-10  4G iPod Photo    click_wheel   color  40/60
-#   2005-06       Photo merged into the main line            -> see below
-#   2005-10  5G  smaller click_wheel        color  30/60   plays_video
-#   2007-09  6G  renamed "iPod classic"; aluminium front, silver not white
-#   2014-09       classic discontinued
+request GOAL-2 "One family covering every price and size" {
+  expects count(l for l in Line where l.state = on_sale) >= 3 within 1460d of done
+  owner   role(ProductBoard)
+}
 
-# Field changes are migrations. When `screen` gains `color`, every
-# existing instance keeps the value it had: a migrate block, axiom 6.
-#
-# The iPod Photo was a separate model, then became part of the main line
-# (June 2005). That is an identity merge (axiom 16): from the valid time
-# on, one product; before it, two, each with its own history.
+# Standing rule every request inherits: a product leaving the lab must
+# pass the drop and battery tests.
+requirement LabTests on Product {
+  require drop_test.passed and battery_hours >= 8
+}
+
+# The type IPod, its enums and every fact with a date are written as
+# successive changes in changes/, one file per step, applied in order.
+
 event IdentitiesMerged { into: Product  from: Product }
-
-# The 2007 rename from "iPod" to "iPod classic" is a Rename (axiom 15):
-# the identity stays, every earlier reference still resolves.
+event ProductAnnounced {
+  product:     Product
+  line:        Line
+  generation:  Text
+  input:       Input
+  screen:      Screen
+  storage_gb:  Integer
+  port:        Port
+  plays_video: Boolean
+  note:        Text
+}
+event LineCreated      { line: Line  name: Text }
+event LineRenamed      { line: Line  name: Text }
 
 # The family: new lines branch off, and one replaces another.
-type Line : Component { }
+type Line : Component {
+  name: Text
+}
 relate supersedes: Line -> Line
 relate reuses:     Product -> Knowledge        # a design feature
-
-#   2004-02  mini     (s)  small, five colours; introduced the click wheel
-#   2005-01  shuffle  (s)  no screen
-#   2005-09  nano     (s)  supersedes mini
-#   2007-09  touch         touchscreen
-#   2008-09  nano 4G  (s)  back to a tall form, all-aluminium
-#   2009-03  shuffle 3G (s) no controls on the player: input = cable_remote
-#   2017-07  nano and shuffle removed from stores
-#   2022-05  touch discontinued: the last iPod; the line ends
 
 # A design feature is knowledge with a history of its own, and products
 # reuse it. The click wheel appears on the mini first and on the classic
@@ -78,12 +86,6 @@ type Feature : Concept { }
 #   - How long did each input mechanism last on the classic line?
 #   - What did we believe about the 6G connector when this file was
 #     written? (two sources disagreed: a belief, semantics 5.2, see README)
-
-rule ScreenUnlessShuffle on IPod {
-  when    line != shuffle
-  require screen != none
-  because "Every iPod but the shuffle has a screen (true of every model in this file)"
-}
 
 # GAP-I1: the shape. "Thinner", "rounded edges", "tall form factor" are
 # what the sources stress most, and they are geometry and judgement. As
