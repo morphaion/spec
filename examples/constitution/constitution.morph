@@ -28,10 +28,10 @@ type Citizen : Actor {
 type Member : Actor { }                 # a member of parliament
 
 board Parliament {
-  members  300 of Member                # seats, filled by elections
+  members  [role(Member)]               # 300 seats, filled by elections
   quorum   151                          # a sitting needs a majority of seats
   humans   at least 300
-  agents   none
+  # no agents: the board takes votes from humans only
 }
 
 type Office : Component {
@@ -43,9 +43,9 @@ type Office : Component {
 type Court : Actor { }
 
 board ConstitutionalCourt {
-  members  9 of Judge
+  members  [role(Judge)]                # nine judges
   quorum   7
-  agents   none
+  # no agents: the board takes votes from humans only
 }
 
 type Judge : Actor { }
@@ -58,7 +58,7 @@ type Norm : Knowledge {
   in_force:   Date        # GAP-C5: the valid time of the norm itself
   lifecycle   proposed, in_force, repealed, annulled
   transition  proposed -> in_force -> repealed
-  transition  in_force -> annulled by ConstitutionalCourt
+  transition  in_force -> annulled { by ConstitutionalCourt }
 }
 
 # Precedence between conflicting norms (GAP-C1, resolved; model 6.4):

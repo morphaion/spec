@@ -17,7 +17,7 @@ kind board "A collective actor that decides by votes" {
 # 'expects' and 'assumes' are below.
 kind request "A change request, written as code" {
   header   id: RequestId title: String
-  optional goal target: Name
+  optional goal target: RequestId
   optional affects parts: list of Path
   many     must conditions: list of Expr
   many     outcome: expects

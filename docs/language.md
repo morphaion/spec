@@ -725,7 +725,7 @@ A `board` is a collective Actor plus a consensus Requirement template. Decisions
 
 ```
 request REQ-481 "Bulk payments" {
-  goal     G7
+  goal     GOAL-7
   affects  payment
   must     tests.pass, contract.unchanged("api/v1"), SecondApproval
   expects  weekly_manual_payment_hours < 20h within 90d of done
@@ -777,7 +777,7 @@ type Application : Request {
 }
 ```
 
-A goal is a request whose requirements are all outcomes; requests serve it through `goal`, which records a `contributes_to` relation. The model records what was expected and what was measured. It does not claim that one request caused the result, since several requests and outside factors can move the same measure.
+A goal is a request whose requirements are all outcomes; requests serve it through `goal` and its request ID, which records a `contributes_to` relation. The model records what was expected and what was measured. It does not claim that one request caused the result, since several requests and outside factors can move the same measure.
 
 Change requests may be written in Morph, for example by an agent proposing work. Operational requests (orders, claims) are created through events by the systems that run them.
 

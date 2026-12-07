@@ -52,14 +52,28 @@ event Charged { species: Species  n: Integer }       # the initial filling
 # minus what they consumed. A linear aggregate over events (language 3).
 derive amount(s: Species) {
   sum(c.n for c in Charged where c.species = s)
-  + sum(p.n for e in Reacted, p in produces(e.reaction) where p.species = s)
-  - sum(c.n for e in Reacted, c in consumes(e.reaction) where c.species = s)
+  + sum(produced(e.reaction, s) for e in Reacted)
+  - sum(consumed(e.reaction, s) for e in Reacted)
+}
+
+# What one run of a reaction produces and consumes of a species: the
+# stoichiometric coefficients, constants of the reaction table.
+derive produced(r: Reaction, s: Species) {
+  sum(p.n for p in produces where p.reaction = r and p.species = s)
+}
+derive consumed(r: Reaction, s: Species) {
+  sum(c.n for c in consumes where c.reaction = r and c.species = s)
+}
+
+# Atoms of an element in one unit of a species, from `contains`.
+derive atoms_in(s: Species, x: Element) {
+  sum(c.atoms for c in contains where c.species = s and c.element = x)
 }
 
 derive atoms(x: Element) {
-  sum(amount(s) * contains(s, x).atoms for s in Species)
+  sum(amount(s) * atoms_in(s, x) for s in Species)
 }
-# `contains(s, x).atoms` is a declared constant per species, so the
+# `atoms_in(s, x)` is a declared constant per species, so the
 # product stays linear.
 
 # A reaction cannot happen without its reactants: an invariant, so a
@@ -72,7 +86,7 @@ invariant NoNegativeAmount on Species {
 
 # Conservation of mass: atoms are neither created nor destroyed.
 invariant AtomsConserved on Element {
-  require atoms(self) = sum(c.n * contains(c.species, self).atoms for c in Charged)
+  require atoms(self) = sum(c.n * atoms_in(c.species, self) for c in Charged)
   because "Every reaction conserves each element"
 }
 # `morph check` can prove this once for all runs, not per event: each

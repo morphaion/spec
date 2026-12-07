@@ -15,10 +15,10 @@ request IPD-7 "A cheap player without a screen" {
   reviewer role(ProductBoard)
 }
 
-enum Screen { mono, color, none }
+enum Screen { mono, color, screenless }
 
 rule ScreenUnlessShuffle on IPod {
   when    line != shuffle
-  require screen != none
+  require screen != screenless
   because "Every iPod but the shuffle has a screen (true of every model in this case)"
 }

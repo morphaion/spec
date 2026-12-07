@@ -17,7 +17,7 @@ type Bill : Request {
 }
 
 rule BillSponsors on Bill {
-  require count(sponsors) >= 20
+  require count(s for s in sponsors) >= 20
   because "A bill needs twenty sponsoring members"
 }
 
@@ -35,7 +35,7 @@ rule VetoOverride on Bill {
 
 requirement PromulgateWithin15d on Bill {
   require promulgated within 15d of adopted
-  waivable by none
+  # Not waivable: no one may waive it, so it names no waiver.
 }
 
 process Legislation v1 for Bill {

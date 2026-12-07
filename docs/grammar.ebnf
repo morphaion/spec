@@ -367,8 +367,10 @@ Version         ::= 'v' Digit+ ( '.' Digit+ )*
 /* REQ-481 */
 RequestId       ::= [A-Z]+ '-' Digit+
 
-/* @john_doe */
-Mention         ::= '@' Word
+/* @john_doe, @arch-lead: a hyphen joins two runs of word characters,
+   as in the handles of code hosts and chat tools. `@a - b` with spaces
+   is a mention minus b. */
+Mention         ::= '@' Word ( '-' XidContinue+ )*
 
 
 /* ---------- B.5 Strings ---------- */
@@ -776,7 +778,7 @@ Assumption      ::= String ( 'tested' 'against' ( 'baseline' | 'control' '(' Pat
    'expects': outcome requirements, measured after it is done; they never
    block completion. 'assumes': what the request rests on, confirmed or
    refuted when the outcome window closes. */
-RequestClause   ::= 'goal' Name
+RequestClause   ::= 'goal' RequestId
                   | 'affects' Path ( ',' Path )*
                   | 'must' ExprList
                   | 'expects' ExprList

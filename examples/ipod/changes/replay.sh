@@ -61,7 +61,7 @@ morph record ProductAnnounced product=photo line=classic \
 step 07-2005-01-shuffle.morph 2005-01
 morph record LineCreated line=shuffle name="iPod shuffle" --valid 2005-01
 morph record ProductAnnounced product=shuffle line=shuffle generation=1G \
-  screen=none --valid 2005-01
+  screen=screenless --valid 2005-01
 
 # 8. 2005-06, the Photo merged into the main line (axiom 16)
 step 08-2005-06-photo-merged.morph 2005-06

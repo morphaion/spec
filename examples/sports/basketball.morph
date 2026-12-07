@@ -27,7 +27,7 @@ type Game : Request {
   transition overtime -> finished { by role(Referee) }
 }
 
-event FieldGoal  { game: Game  by: Player  points: enum { 2, 3 } }
+event FieldGoal  { game: Game  by: Player  points: Integer }   # 2 or 3
 event FreeThrow  { game: Game  by: Player  made: Boolean }
 event Foul       { game: Game  by: Player  on: Player  shooting: Boolean }
 event Possession { game: Game  team: Team }
@@ -75,7 +75,7 @@ extend Player {
 
 # Team fouls per quarter: from the fifth, every foul gives free throws.
 derive bonus(g: Game, t: Team) {
-  count(f for f in g.fouls where f.by.team != t and f.valid_at in current_quarter(g)) >= 5
+  count(f for f in g.fouls where f.by.team != t and quarter_of(g, f.valid_at) = current_quarter(g)) >= 5
 }
 
 rule FreeThrowsInBonus on Foul {

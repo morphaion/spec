@@ -50,13 +50,13 @@ type Profession : Concept { }
 
 rule CivilServiceAct_s2 on Citizen {
   rank    statute
-  when    employer is PublicBody
+  when    employer = PublicBody
   require holds(Certificate_X)
   because "Every public employee holds certificate X"
 }
 
 derive public_employee(c: Citizen) {                # HealthAct_s7
-  works_as(c, Nurse) and employer(c) is PublicBody
+  works_as(c, Nurse) and employer(c) = PublicBody
 }
 
 invariant CertificateAct_s3 on Certificate_X {
