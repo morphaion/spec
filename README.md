@@ -92,4 +92,13 @@ Morphaion stands on earlier work, and the model should be read next to it: REA (
 
 ## License
 
-Not chosen yet; see the open decisions in the [roadmap](docs/roadmap.md).
+Each part is licensed for the way it is meant to be used (details in [`LICENSE`](LICENSE)):
+
+| Part | License |
+|---|---|
+| The white paper, model, semantics, language description and roadmap (`docs/`) | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
+| The grammar (`docs/grammar.ebnf`) and the standard packages (`packages/`) | [Apache 2.0](LICENSES/Apache-2.0.txt) |
+| The examples (`examples/`) | [CC0 1.0](LICENSES/CC0-1.0.txt) |
+| The name and logo (`brand/`) | Not licensed |
+
+The reference implementation, [morphaion/core](https://github.com/morphaion/core), is licensed under Apache 2.0. Outside contributions will need a contributor license agreement; its text is in preparation.

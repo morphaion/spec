@@ -1,0 +1,25 @@
+Morphaion specification: licensing
+
+Copyright 2026 Ismail Durmaz
+
+Each part of this repository is licensed for the way it is meant to be
+used. The full texts are in LICENSES/.
+
+- docs/grammar.ebnf and packages/
+  Apache License 2.0 (LICENSES/Apache-2.0.txt).
+  The formal parts of the language, so that an independent implementation
+  can copy them, with an explicit patent grant.
+
+- examples/
+  CC0 1.0 Universal (LICENSES/CC0-1.0.txt).
+  Copy the examples into your own models freely; no attribution needed.
+
+- brand/
+  Not licensed. The name "Morphaion" and its logo identify the project and
+  are not covered by any of the licenses here.
+
+- Everything else, including the white paper, the model, the semantics,
+  the language description and the roadmap in docs/
+  Creative Commons Attribution 4.0 International (LICENSES/CC-BY-4.0.txt).
+  Quote, translate and build on it, crediting "Morphaion specification,
+  Ismail Durmaz" with a link to https://github.com/morphaion/spec.

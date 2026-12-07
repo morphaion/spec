@@ -36,7 +36,7 @@ Status: version 0.1, a proposal open for feedback.
 - Diagrams in Markdown are Mermaid, so GitHub renders them.
 - Never invent references, figures or claims about prior work. Cite only sources that were actually read; mark anything unverified.
 - Record decisions in `docs/roadmap.md`: move them out of "Open decisions" when settled.
-- Do not add a license file; the license is an open decision (likely CC BY 4.0 for the text).
+- Licensing is decided (roadmap, 2026-12-07): text CC BY 4.0, `docs/grammar.ebnf` and `packages/` Apache 2.0, `examples/` CC0, `brand/` not licensed. A new folder needs its place in `LICENSE`. Never change a license without Ismail's decision.
 
 ## Releases
 
