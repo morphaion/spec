@@ -26,7 +26,7 @@ Status: version 0.1, a proposal open for feedback.
 - **Meta:** `Type` is an entity whose type is itself. Types are defined and revised through events.
 - **11 standard concepts:** Actor, Component, Knowledge, Request, Requirement, Issue (entity types); Event, Relation (primitives); Lifecycle (part of a type); Time (dimension); State (derived)
 - **One loop:** Issue → Request → Events → State → Requirements evaluated → closed or new Issue → Knowledge updated
-- **13 axioms:** `docs/model.md` §5 and the white paper's Appendix A. They are the contract the implementation must honour.
+- **18 axioms:** `docs/model.md` §5 and the white paper's Appendix A. They are the contract the implementation must honour.
 
 ## Editing the documents
 
@@ -35,6 +35,7 @@ Status: version 0.1, a proposal open for feedback.
 - The white paper also exists as an editable Claude Doc (shared for review and comments). `docs/whitepaper.md` is the published version: when the doc changes, regenerate the Markdown from it in the same change; never let them drift silently.
 - Diagrams in Markdown are Mermaid, so GitHub renders them.
 - Never invent references, figures or claims about prior work. Cite only sources that were actually read; mark anything unverified.
+- Before finishing a change, run what CI runs: `python3 -I scripts/check-consistency.py` (axiom lists, stated counts, reserved words, links) and `npx --yes markdownlint-cli2@0.18.1 "**/*.md"` (rules in `.markdownlint-cli2.jsonc`).
 - Record decisions in `docs/roadmap.md`: move them out of "Open decisions" when settled.
 - Licensing is decided (roadmap, 2026-12-07): text CC BY 4.0, `docs/grammar.ebnf` and `packages/` Apache 2.0, `examples/` CC0, `brand/` not licensed. A new folder needs its place in `LICENSE`. Never change a license without Ismail's decision.
 
@@ -56,7 +57,7 @@ agent-workbench/   working area for AI agents (see its README)
 
 ## Work tracking
 
-Work is tracked in GitHub Issues and the organization board (https://github.com/orgs/morphaion/projects/1; Status: Backlog, To Do, In Progress, In Review, Done, Canceled).
+Work is tracked in GitHub Issues and the organization board (<https://github.com/orgs/morphaion/projects/1>; Status: Backlog, To Do, In Progress, In Review, Done, Canceled).
 
 - Every change starts from an issue in this repository. A plan in `agent-workbench/plans/` links its issue, and the issue links the plan.
 - Branch `<issue-number>-<short-topic>`; the pull request says `Closes #<n>` and gives the gate results. `main` is protected: changes land only through pull requests, and a maintainer merges.

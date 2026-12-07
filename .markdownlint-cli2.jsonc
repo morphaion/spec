@@ -1,0 +1,18 @@
+// Markdown lint for the spec, run in CI (.github/workflows/check.yml).
+{
+  "config": {
+    "default": true,
+    // Paragraphs are one line each, so diffs and the Claude Doc stay in step.
+    "MD013": false,
+    // Morph code blocks have no language GitHub knows.
+    "MD040": false,
+    // The README centres the logo with HTML, so its first line is not a heading.
+    "MD033": false,
+    "MD041": false,
+    // Bold run-in labels in the white paper, mirrored from its Claude Doc.
+    "MD036": false,
+    // Underscores in formulas (⋀_{r∈G}) read as emphasis.
+    "MD049": false
+  },
+  "ignores": ["agent-workbench/**", ".claude/**", "node_modules/**"]
+}

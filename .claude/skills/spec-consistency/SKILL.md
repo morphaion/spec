@@ -13,6 +13,9 @@ Read-only. Report what disagrees; do not fix anything unless asked.
 
 ## Checks
 
+First run `python3 -I scripts/check-consistency.py`. It decides what a machine can: the axiom lists of `model.md` §5 and Appendix A, every stated count, the reserved words of grammar B.6 and `language.md`, and relative links. Report its output; do not repeat those checks by hand. The checks below are the ones that need reading.
+
+
 1. **Concepts.** Every primitive and standard concept in `docs/model.md` (§3, §4) appears in `docs/whitepaper.md` with the same name and meaning. Counts stated in prose (for example "11 standard concepts", "13 axioms") match the actual lists in both documents and in `CLAUDE.md`.
 2. **Axioms.** `docs/model.md` §5 and the white paper's Appendix A list the same axioms, in the same order, with the same meaning.
 3. **Language.** Every production in `docs/grammar.ebnf` that `docs/language.md` describes is spelled the same way, and every keyword in `language.md` exists in the grammar. Note reserved words separately.

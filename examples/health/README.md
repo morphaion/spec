@@ -77,4 +77,4 @@ morph check examples/health
 1. ~~Decide H3.~~ Done 2026-12-07.
 2. Decide H1, H2 and H4.
 3. Use `differential` for root causes in round 1's incident case.
-3. A later round with clinicians, on a real (anonymized) pathway.
+4. A later round with clinicians, on a real (anonymized) pathway.
