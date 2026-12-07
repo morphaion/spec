@@ -8,6 +8,7 @@ The shared configuration is in `.claude/` and tracked in git. Personal settings 
 
 - **After an edit of a source document** (`docs/model.md`, `docs/whitepaper.md`, `docs/grammar.ebnf`, `docs/language.md`) a hook reminds you which documents must change with it in the same change.
 - **Agent `spec-reviewer`** reviews the meaning of a change from a fresh context: axioms, one source of truth, unsourced claims, unrecorded decisions, impact on `../core`. Run it before proposing a commit that changes `docs/` or `packages/`; `/morphaion:open-pr` runs it.
+- **Skill `/decide <decision>`** records a decision Ismail has made: the dated entry in `docs/roadmap.md`, the open decision it settles, and every document and repository it touches. It never makes a decision.
 - **Skill `spec-consistency`** checks that the documents agree with each other and with `../core`. Run it before proposing a commit that touches `docs/`.
 
 ## Workflow commands
