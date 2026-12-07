@@ -9,6 +9,8 @@
 # Round 1 found GAP-1, GAP-2, GAP-3, GAP-7 and GAP-8 here; this version
 # uses the constructs added for them (docs/sufficiency-test.md).
 
+module people
+
 type Position : Request {
   team: Team
   lifecycle opened -> filled -> closed

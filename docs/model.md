@@ -15,6 +15,7 @@ Morphaion describes a changing system (a codebase, a set of business processes, 
 1. **Type and instance.** Every entity has a type. Types are entities too, so they can be versioned and changed. Changing a type is an ordinary Request.
 2. **Immutability.** Nothing is deleted or overwritten. Every change is an Event. Undoing is a new, compensating Event.
 3. **Two layers.** Agents and the rule engine work with the core concepts. People work with patterns that compile down to them.
+4. **Everything changes, and every moment can be seen.** Not only states change: types, names, modules, organizations, rules and the model's own axioms all have a history. Whatever exists has a period in which it was valid, and the whole picture, the model of the model included, can be rebuilt for any moment *t*, as it was known at any moment *r*. This is the fabric everything else is woven on.
 
 ## 3. Core: three primitives
 
@@ -41,6 +42,7 @@ type Event struct {
     RecordedAt time.Time // when the system learned it
     Causes     []ID      // events that led to this one
     Group      *ID       // atomic change set
+    Epoch      int       // the kernel epoch the event was recorded under
 }
 ```
 
@@ -60,9 +62,11 @@ type Event struct {
 
 Types are defined and revised through events (`TypeDefined`, `TypeRevised`), so versioning and history come for free.
 
+**Identity, not name.** Every definition (a type, a field, a state, an event type, a rule, a process) is known by its ID. Its name is an attribute like any other, changed by a `Renamed` event with a valid time. Renaming therefore never touches instances, relations or events, references made under an old name still resolve, and the name something had at any moment can be asked for. Names live in **modules** (see 4.15).
+
 ### Bootstrap
 
-The system starts from a tiny seed: the `Type` type, the `Actor` type and one system actor. Everything else, including the eleven standard concepts and their lifecycles, is loaded as `TypeDefined` events from that system actor. The standard concepts are data, not code.
+The system starts from a tiny seed: the `Type` type, the `Actor` type and one system actor. Everything else, including the eleven standard concepts, their lifecycles and the policy axioms (section 5), is loaded as events from that system actor into the `morphaion` module. The standard concepts and the policies are data, not code, so they can change like any other definition.
 
 ## 4. Standard library: eleven concepts
 
@@ -96,7 +100,7 @@ The thing that is worked on or changes: a service, module, process, activity, ro
 - A **process definition is a Component**. Its steps are child components and its flow is made of relations.
 - Attributes: kind, version, quantitative values (stock, balance)
 - Relations: `part_of`, `depends_on`, `flows_to`, `implements → Knowledge`
-- Groups of components express scope (project, bounded context, team area).
+- Groups of components express scope (project, bounded context, team area). A **module** is such a group that also owns a set of names and their meanings (see 4.15).
 - Has its own lifecycle: planned, active, deprecating, removed.
 
 ### 4.3 Knowledge
@@ -105,7 +109,7 @@ Meaning and justification. Subtypes: **Concept** (glossary), **Rule** (business 
 
 - Every piece of knowledge has a **source** (regulation, expert, document, agent inference, observation) and a **confidence**: *proposed* → *approved* → *retired*.
 - An **assumption** is knowledge that has not been approved. A request may name the assumptions it rests on; the request's expected outcome then confirms or refutes them (see 4.5).
-- Relations: `derived_from`, `applies_to → Component`, `justifies`, `contradicts`
+- Relations: `derived_from`, `applies_to → Component`, `justifies`, `contradicts`, `corresponds_to → Concept` (how a term of one module relates to a term of another: same, narrower, broader, overlapping or different)
 - Every Rule becomes executable through one or more standing Requirements.
 
 ### 4.4 Request
@@ -238,22 +242,56 @@ Permission to act and permission to read are separate.
 - **Sealed events.** An event type can be sealed until a condition holds: interview scorecards until the reader has submitted their own, supplier quotes until the deadline. The event is recorded at once, so its valid and recorded times stay honest; only its payload is hidden.
 - **Reads are recorded.** Reading sealed or restricted data is itself an event, so who saw what, and when, can be audited.
 
+### 4.15 Modules and meaning
+
+The same word means different things in different parts of an organization: a *customer* in sales is not a *customer* in support, an *account* in finance is not an *account* in IT. Domain-driven design calls each area with its own consistent language a bounded context.
+
+- **A module is a bounded context.** It is a Component that groups definitions and owns their names. Within it, every name has one meaning, written down as a Concept.
+- **Qualified names.** A name is unique only within its module; across modules it is qualified (`sales.Customer`, `support.Customer`). Two modules may use the same word for different things without conflict.
+- **Correspondence is explicit.** How a term of one module relates to a term of another is knowledge, recorded as a `corresponds_to` relation with a kind (same, narrower, broader, overlapping, different) and a reason. The model never assumes that equal words mean equal things.
+- **Ownership.** A module has an owner. Changes to its definitions, including parts added from other modules, need the owner's approval. Internal definitions are not visible outside the module.
+- **Names change.** Because identity does not depend on the name (section 3), a term can be renamed or moved to another module without losing its history.
+
+### 4.16 Merging and splitting
+
+Structures do not only change; they join and divide. Teams merge, a department is split in two, a company acquires another or spins one off, two customer records turn out to be the same customer.
+
+- **Identities.** An `IdentitiesMerged` event declares that two or more entities are one from a valid time on; an `IdentitySplit` event divides one entity into several, saying which part of its relations and future events goes where. Earlier events keep the identities they were recorded with, so history is never rewritten: the state before the merge shows two, after it shows one, and both views are exact.
+- **Definitions.** A type, a field or a state may be merged from several earlier ones (a sales *customer* and a billing *account* become one *client*) or split from one by a condition (*customer* becomes *lead* and *client* by contract status). Instances follow by migration.
+- **Modules.** A module can be renamed, merged from several modules or split into several. Its definitions move with their identities, so references keep resolving and ownership passes to the new owner by an event.
+- **Organizations.** A merger of companies is the same thing at a larger scale. The acquired organization's model comes in as modules of its own, with its full history and its own epochs. Correspondences between the two vocabularies are recorded with `corresponds_to`, matching records are merged by identity events (an agent may propose matches; they stay proposed until approved), and conflicts between the two rule sets surface as Issues. A spin-off is the reverse: a split of modules, actors and components, after which each side carries on with the shared history up to the split.
+- **Seeing any moment.** Because every merge and split is an event with a valid time and a recorded time, the question "what did the organization, its processes and its vocabulary look like on 1 March last year, as we knew it then?" has one exact answer.
+
 ## 5. Axioms
 
-1. Every event has **exactly one** actor and two timestamps.
-2. State changes only through events. Events are never deleted. Personal data they reference may be erased, leaving a marker (4.13).
-3. An event may have **several** causes.
-4. An event group is applied entirely or not at all.
-5. Every instance has exactly one type and one type version.
-6. Changing a type is a Request and carries a migration requirement for open instances.
-7. A Request cannot be completed until all its completion requirements are satisfied with evidence.
-8. Only an actor with permission may perform a lifecycle transition, or read restricted or sealed data. Permission may come through a valid delegation.
-9. **Collective decisions** are derived from individual events and a consensus requirement. The decision event belongs to the collective actor; its causes are the individual votes.
-10. If referenced knowledge changes, the requirement is re-evaluated.
-11. A violated standing requirement is an Issue.
-12. Knowledge produced by an agent stays *proposed* until an authorized actor approves it.
-13. An assignment beyond an actor's capacity is an Issue.
-14. An outcome requirement never blocks completion. It is evaluated in its window after the request is done; a missed outcome is an Issue and refutes the assumptions the request rested on.
+Everything in Morphaion can change over time, including its own axioms. They come in two kinds:
+
+- **Kernel (K).** The few rules that make change recordable at all. Without them, a change to anything, an axiom included, could not be traced. They change only by starting a new epoch (5.1).
+- **Policy (P).** Defaults that the model ships with, written as ordinary rules in the `morphaion` module. An organization may change them through a request, like any other definition; the history keeps which version was in force when.
+
+1. (K) Every event has **exactly one** actor and two timestamps.
+2. (K) State changes only through events. Events are never deleted. Personal data they reference may be erased, leaving a marker (4.13).
+3. (K) An event may have **several** causes.
+4. (K) An event group is applied entirely or not at all.
+5. (K) Every instance has exactly one type and one type version.
+6. (P) Changing a type is a Request and carries a migration requirement for open instances.
+7. (P) A Request cannot be completed until all its completion requirements are satisfied with evidence.
+8. (P) Only an actor with permission may perform a lifecycle transition, or read restricted or sealed data. Permission may come through a valid delegation.
+9. (P) **Collective decisions** are derived from individual events and a consensus requirement. The decision event belongs to the collective actor; its causes are the individual votes.
+10. (P) If referenced knowledge changes, the requirement is re-evaluated.
+11. (P) A violated standing requirement is an Issue.
+12. (P) Knowledge produced by an agent stays *proposed* until an authorized actor approves it.
+13. (P) An assignment beyond an actor's capacity is an Issue.
+14. (P) An outcome requirement never blocks completion. It is evaluated in its window after the request is done; a missed outcome is an Issue and refutes the assumptions the request rested on.
+15. (K) A definition's identity never depends on its name. A rename is an event; references made under an old name resolve to the same definition.
+16. (K) Identities may be merged or split by an event with a valid time. Events recorded before keep their original identities; the state at any moment reflects the identities valid at that moment.
+
+### 5.1 How the model itself changes
+
+- **Policies are versioned rules.** Changing a policy axiom is a type-change request on the `morphaion` module, approved by its owner (for example a model governance board), with a plan and, where needed, a migration. Every derivation is evaluated with the policy versions that were valid at the time it concerns, so past decisions are judged by the rules of their time, not by today's.
+- **The kernel changes by epochs.** A new epoch is a new version of the kernel. Every event records the epoch it was written under. Opening an epoch requires a translation of earlier history into the new kernel, checked with the tools of the old one; replay reads each event under its own epoch. Nothing already recorded is rewritten.
+- **The language changes by versions.** Morph files name the language version they are written in, and the compiler reads every supported version.
+- **Why keep a kernel at all.** A system that can change every rule needs at least one fixed way to record the change, in the same way a constitution can be amended, but only through its own amendment procedure. The kernel is that procedure, and it is deliberately small.
 
 ## 6. Patterns
 
@@ -355,6 +393,7 @@ over_budget(R)       :- cost_center(R, C), amount(R, A), committed(C, S), budget
 | Lifecycle | Guarded state machine; Petri nets for BPMN |
 | Impact and conflict | Transitive closure; set intersection |
 | Feedback loops | Fixed point (Knaster–Tarski), computed incrementally in Datalog |
+| Evolution of the model | Each event is interpreted in the theory (kernel epoch and policy versions) valid when it was recorded; an epoch change is a translation between theories |
 | Confidence | Provenance semirings |
 
 ## 9. Architecture: ports and adapters

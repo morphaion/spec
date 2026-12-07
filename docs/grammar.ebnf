@@ -34,11 +34,29 @@
 
 /* ---------- A.1 Files ---------- */
 
-File            ::= Import* Definition*
+/* A file belongs to one module. A module may span several files. The
+   optional first line names the language version the file is written in,
+   so the language can change without breaking older files. */
+File            ::= LanguageVersion? ModuleDecl? Import* Definition*
 
-Import          ::= 'import' String
+LanguageVersion ::= 'morph' Version
 
-Definition      ::= TypeDef
+/* Modules keep names apart: sales.Customer and support.Customer are two
+   different types, each with its own meaning. */
+ModuleDecl      ::= 'module' QName Origin? ( 'owner' Actor )?
+
+/* import billing                    then billing.Invoice
+   import billing.Invoice as Bill   then Bill */
+Import          ::= 'import' QName ( 'as' Name )?
+
+/* A name qualified by its module. Inside a module, its own names need no
+   qualifier. */
+QName           ::= Name ( '.' Name )*
+
+/* 'internal' definitions are visible only inside their own module. */
+Definition      ::= 'internal'? DefinitionBody
+
+DefinitionBody  ::= TypeDef
                   | ExtendDef
                   | EventDef
                   | EnumDef
@@ -54,13 +72,31 @@ Definition      ::= TypeDef
                   | BoardDef
                   | RequestDef
                   | DeriveDef
+                  | RelateDef
 
 
 /* ---------- A.2 Declared names ---------- */
 
-/* A name at the point where it is declared may carry a plain alias:
-   😢 as sad. Both names refer to the same thing. */
-DeclName        ::= Name ( 'as' Name )?
+/* A name at the point where it is declared may carry a plain alias
+   (😢 as sad) and where it came from. Identity does not depend on the
+   name: a rename keeps every instance, relation and event, and old names
+   stay usable as deprecated aliases.
+     renamed from Customer             a new name for the same definition
+     merged from [sales.Customer, billing.Account]
+                                       several definitions become one
+     split from sales.Customer where stage = prospect
+                                       part of one definition, chosen by
+                                       a condition on its instances */
+DeclName        ::= Name ( 'as' Name )? Origin?
+
+Origin          ::= 'renamed' 'from' QName
+                  | 'merged' 'from' '[' QName ( ',' QName )+ ']'
+                  | 'split' 'from' QName ( 'where' Expr )?
+
+/* How a name in one module relates to a name in another. */
+RelateDef       ::= 'relate' QName 'to' QName
+                    'as' ( 'same' | 'narrower' | 'broader' | 'overlapping' | 'different' )
+                    'because' String
 
 
 /* ---------- A.3 Types and their parts ---------- */
@@ -68,9 +104,10 @@ DeclName        ::= Name ( 'as' Name )?
 /* A type is declared exactly once, with 'type'. Any number of 'extend'
    blocks, in any file, add members to it. The compiler merges all parts:
    members are united and guards are joined with 'and'. */
-TypeDef         ::= 'type' DeclName ( ':' Name )? Visibility? '{' Member* '}'
+/* The optional string says what the name means in this module. */
+TypeDef         ::= 'type' DeclName String? ( ':' QName )? Visibility? '{' Member* '}'
 
-ExtendDef       ::= 'extend' Name '{' Member* '}'
+ExtendDef       ::= 'extend' QName '{' Member* '}'
 
 Member          ::= Field
                   | LifecycleChain
@@ -84,8 +121,10 @@ Member          ::= Field
    can be erased, and may be readable only by some roles. Visibility of a
    whole type is written in its header, so a 'visible to' after a field
    always belongs to that field.
-   LL(2): a member that starts with 'lifecycle', 'expects' or 'assumes'
-   is a field when the next token is ':'. */
+   LL(2): a member that starts with 'lifecycle', 'expects', 'assumes',
+   'transition', 'guard' or 'migrate' is a field when the next token is
+   ':'. A field with one of these six names may not carry an alias or an
+   origin, so the second token always decides. */
 Field           ::= DeclName ':' FieldType FieldModifier*
 
 FieldModifier   ::= 'personal'
@@ -98,8 +137,8 @@ FieldType       ::= TypeRef
                   | 'open'
                   | LifecycleChain
 
-TypeRef         ::= Name
-                  | ( 'set' | 'list' ) 'of' Name
+TypeRef         ::= QName
+                  | ( 'set' | 'list' ) 'of' QName
 
 /* The first state is the initial state. Each arrow is an allowed
    transition. An unnamed lifecycle is a member; a named one is a field:
@@ -113,7 +152,7 @@ Transition      ::= 'transition' StateChain TransitionBody
 
 StateChain      ::= Name '->' Name ( '->' Name )*
 
-TransitionBody  ::= 'on' Name ( 'where' Expr )?
+TransitionBody  ::= 'on' QName ( 'where' Expr )?
                   | 'after' Duration
                   | '{' TransitionClause* '}'
 
@@ -151,11 +190,11 @@ NamespaceDef    ::= 'namespace' DeclName 'single'?
 
 TagDef          ::= 'tag' DeclName String? '{' TagClause* '}'
 
-TagClause       ::= 'namespace' Name
-                  | 'broader' Name ( ',' Name )*
+TagClause       ::= 'namespace' QName
+                  | 'broader' QName ( ',' QName )*
                   | 'synonyms' String ( ',' String )*
                   | 'owner' Actor
-                  | 'deprecated' ( 'replaced_by' Name )?
+                  | 'deprecated' ( 'replaced_by' QName )?
 
 
 /* ---------- A.6 Rules, requirements and derivations ---------- */
@@ -166,12 +205,12 @@ RuleDef         ::= 'rule' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
 
 RequirementDef  ::= 'requirement' DeclName 'on' Scope Satisfies? '{' RuleClause* '}'
 
-Satisfies       ::= 'satisfies' Path ( ',' Path )*
+Satisfies       ::= 'satisfies' QName ( ',' QName )*
 
 /* A decision that a requirement does not apply, with its reason. */
-ExcludeDef      ::= 'exclude' Path ( ',' Path )* 'because' String
+ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
 
-Scope           ::= Name ( 'tagged' Name ( ',' Name )* )?
+Scope           ::= QName ( 'tagged' QName ( ',' QName )* )?
 
 RuleClause      ::= 'when' Expr
                   | 'require' Expr
@@ -180,7 +219,7 @@ RuleClause      ::= 'when' Expr
                   | 'waivable' 'by' Actor ( ',' Actor )*
 
 /* A measurement taken through an observation port. */
-MetricDef       ::= 'metric' DeclName 'on' Name 'from' 'port' '(' Name ')'
+MetricDef       ::= 'metric' DeclName 'on' QName 'from' 'port' '(' Name ')'
                     'query' String ( 'unit' ( Name | '%' ) )? ( 'every' Duration )?
 
 /* Working hours, holidays and freeze periods, in one time zone. The
@@ -196,13 +235,13 @@ CalendarClause  ::= 'zone' String
 /* Who holds a role when. Overrides are recorded as events. */
 ScheduleDef     ::= 'schedule' DeclName 'for' Actor
                     'rotates' '[' Actor ( ',' Actor )* ']'
-                    'every' Duration 'starting' String ( 'in' Name )?
+                    'every' Duration 'starting' String ( 'in' QName )?
 
 /* A Datalog-style derived relation. A parameter without a type is a
    constant, as in: derive tagged(c: Component, high_risk) { ... } */
 DeriveDef       ::= 'derive' DeclName '(' Param ( ',' Param )* ')' '{' Expr '}'
 
-Param           ::= Name ( ':' Name )?
+Param           ::= Name ( ':' QName )?
 
 
 /* ---------- A.7 Processes ---------- */
@@ -233,7 +272,7 @@ StepClause      ::= 'by' Actor ( ',' Actor )*
                   | 'requires' ExprList
                   | 'with' 'selected'
                   | Satisfies                   /* rules this step implements */
-                  | 'records' Name ( ',' Name )* /* evidence events it records  */
+                  | 'records' QName ( ',' QName )* /* evidence events it records */
 
 Parallel        ::= 'parallel' '{' Flow* '}' Join+
 
@@ -264,13 +303,13 @@ ChooseBranch    ::= 'when' Expr '->' Branch
 
 Wait            ::= WaitHead ( 'within' Duration 'else' Branch )?
 
-WaitHead        ::= 'wait' Name 'match' Path
+WaitHead        ::= 'wait' QName 'match' Path
 
 First           ::= 'first' '{' FirstBranch+ '}'
 
 FirstBranch     ::= ( WaitHead | 'after' Duration ) '->' Branch
 
-SubProcess      ::= 'call' 'process' Name ( 'with' Path )? 'async'?
+SubProcess      ::= 'call' 'process' QName ( 'with' Path )? 'async'?
 
 Invoke          ::= 'invoke' 'port' '(' Name ')' 'timeout' Duration
 
@@ -279,7 +318,7 @@ Compensate      ::= 'on' 'failure' 'compensate' '{' Step* '}'
 
 /* ---------- A.8 Collection windows ---------- */
 
-Collect         ::= 'collect' Name 'match' Path '{' WindowClause* '}'
+Collect         ::= 'collect' QName 'match' Path '{' WindowClause* '}'
 
 WindowClause    ::= 'open' Trigger
                   | 'close' Trigger ( 'or' Trigger )*
@@ -293,7 +332,7 @@ WindowClause    ::= 'open' Trigger
                   | 'then' Step
 
 Trigger         ::= 'at' Path
-                  | 'on' 'first'? Name
+                  | 'on' 'first'? QName
                   | 'after' Duration ( 'of' 'silence' )?
                   | 'when' 'count' '>=' Integer
                   | 'when' 'all' 'voted'
@@ -303,7 +342,7 @@ Selection       ::= 'first'
                   | 'all'
                   | 'nth' '(' Integer ')'
                   | ( 'max' | 'min' | 'second' ) '(' Name ')'
-                  | Name          /* a consensus requirement */
+                  | QName         /* a consensus requirement */
 
 
 /* ---------- A.9 Boards and change requests ---------- */
@@ -333,7 +372,7 @@ RequestClause   ::= 'goal' Name
 Actor           ::= Mention                 /* a person: @ayse            */
                   | 'agent' '(' Name ')'    /* an agent                    */
                   | 'role' '(' Name ')'     /* anyone holding a role       */
-                  | Name                    /* a board or other collective */
+                  | QName                   /* a board or other collective */
 
 
 /* ---------- A.10 Expressions ---------- */
@@ -367,7 +406,7 @@ CompareOp       ::= '=' | '!=' | '<' | '<=' | '>' | '>='
 /* Metric temporal operators:
      owner != none within 48h of submitted
      error_rate < 1% for 7d */
-Temporal        ::= 'within' Duration ( 'in' Name )? 'of' Path
+Temporal        ::= 'within' Duration ( 'in' QName )? 'of' Path
                   | 'for' Duration
 
 Primary         ::= Literal
@@ -396,6 +435,11 @@ Call            ::= Path '(' ( Arg ( ',' Arg )* )? ')'
 Arg             ::= Expr
                   | 'distinct' 'from' Path
 
+/* Resolving a dotted path in an expression: the first name is looked up
+   among local names first (parameters, 'self', fields of the scope, loop
+   and aggregate variables), then among the module's own definitions, then
+   among imported modules and their aliases. A local name shadows a module
+   of the same name; morph check warns when it does. */
 Path            ::= ( Name | 'self' ) ( '.' Name )*
 
 Literal         ::= Number
@@ -502,7 +546,8 @@ HexDigit        ::= [0-9a-fA-F]
    expression, so they can never be names. Every other keyword in this
    grammar is contextual. The aggregate names are reserved so that an
    aggregate is recognized from its first token. */
-Reserved        ::= 'import'  | 'type'        | 'extend'  | 'event'
+Reserved        ::= 'module'  | 'import'      | 'relate'
+                  | 'type'    | 'extend'      | 'event'
                   | 'enum'    | 'namespace'   | 'tag'     | 'rule'
                   | 'requirement' | 'process' | 'board'   | 'request'
                   | 'derive'  | 'exclude'     | 'metric'  | 'calendar'

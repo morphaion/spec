@@ -8,6 +8,8 @@
 # Round 1 found GAP-1, GAP-4, GAP-5 and GAP-9 here; this version uses the
 # constructs added for them (docs/sufficiency-test.md).
 
+module delivery
+
 type Service : Component {
   tier: enum { critical, standard, internal }
 }

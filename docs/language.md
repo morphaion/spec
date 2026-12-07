@@ -603,10 +603,10 @@ The constructs cover the most used patterns from the Workflow Patterns catalogue
 The full grammar is in [`grammar.ebnf`](grammar.ebnf), written in W3C EBNF so that railroad diagrams can be generated from it. It has two parts: the syntax, which works on tokens, and the lexical grammar, which defines the tokens (names, numbers, money, durations, versions, strings). The outline:
 
 ```
-File        ::= Import* Definition*
-Definition  ::= TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
+File        ::= LanguageVersion? ModuleDecl? Import* Definition*
+Definition  ::= 'internal'? ( TypeDef | ExtendDef | EventDef | EnumDef | NamespaceDef | TagDef
               | RuleDef | RequirementDef | ExcludeDef | MetricDef | CalendarDef | ScheduleDef
-              | ProcessDef | BoardDef | RequestDef | DeriveDef
+              | ProcessDef | BoardDef | RequestDef | DeriveDef | RelateDef )
 Member      ::= Field | LifecycleChain | Transition | Guard | Migrate | expects | assumes
 Flow        ::= Step | Parallel | Choose | Wait | First | Collect | ForEach | SubProcess | Invoke | End
 Expr        ::= AndExpr ( 'or' AndExpr )*
@@ -615,7 +615,7 @@ Expr        ::= AndExpr ( 'or' AndExpr )*
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words.** Only the words that start a definition (`type`, `extend`, `event`, `rule`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
+- **Few reserved words.** Only the words that start a definition (`module`, `import`, `type`, `extend`, `event`, `rule`, `relate`, …) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`) are reserved. Every other keyword is contextual: `by`, `when` or `close` are keywords only where the grammar expects them, so a field may still be called `by`.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 
@@ -655,6 +655,128 @@ Rules for names:
 
 A model can therefore be written entirely in the business's own vocabulary while the language around it stays the same everywhere.
 
+### 5.2 Modules: one word, several meanings
+
+In one organization the same word often means different things in different units. In sales a *customer* is a company with a signed contract; in support it is anyone who opens a ticket; in finance an *account* is a ledger account, in IT a login. Forcing one meaning on everyone produces a model that is wrong for most of them. Domain-driven design calls each such area a *bounded context*. In Morph it is a module.
+
+```
+module sales owner role(SalesArchitect)
+
+type Customer "A company we sell to, from first contact to the end of the contract" : Actor {
+  contract_value: Money
+  stage: lifecycle prospect -> won -> churned
+}
+```
+
+```
+module support owner role(SupportLead)
+
+type Customer "Anyone who has opened a ticket, with or without a contract" : Actor {
+  tier: enum { free, standard, premium }
+}
+```
+
+```
+module reporting
+
+import sales
+import support
+
+relate sales.Customer to support.Customer as narrower
+  because "Every sales customer can open tickets; most ticket openers have no contract"
+
+rule ChurnRisk on sales.Customer {
+  require count(t for t in self.tickets where t.severity = high over last 30d) < 5
+}
+```
+
+- **A module per meaning.** A file names its module on its first line (after an optional `morph v…`), and a module may span several files. A file without a module line belongs to the module `main`; the short examples elsewhere in this document leave it out. Inside a module its own names need no qualifier; from outside they are written in full (`sales.Customer`) or imported under an alias (`import billing.Invoice as Bill`).
+- **The meaning is written down.** The string after a type name says what the word means *in this module*. Agents and people reading the model see the definition that applies, not a guess.
+- **Relations between meanings are explicit.** `relate` says how two names correspond: `same`, `narrower`, `broader`, `overlapping`, or `different` (the same word for unrelated things). A relation is knowledge, with a reason, so it can be reviewed and changed like any other.
+- **Ambiguity is an error.** A file that imports two modules with the same short name must qualify it. `morph check` also warns when two modules define the same name with no `relate` between them, because that is exactly where misunderstandings start.
+- **Modules have owners.** A module's owner approves changes to its definitions. Another module may `extend` a type it does not own; the part is visible as foreign and goes through the owner's approval.
+- **Internal names stay internal.** A definition marked `internal` is not visible outside its module, so a team can change it without affecting others.
+
+Tag namespaces (section 3) are a separate, smaller thing: they group tags inside a module.
+
+### 5.3 Names that change
+
+Names evolve: a *customer* becomes a *client*, a team renames a state, a type moves to another module. In Morph a definition is known by a stable identity, not by its name, so renaming is a change of one attribute, not a deletion and a new creation.
+
+```
+module sales
+
+type Client renamed from Customer
+  "A company we sell to, from first contact to the end of the contract" : Actor {
+  contract_value: Money
+  stage: lifecycle prospect -> signed renamed from won -> churned
+}
+```
+
+- **`renamed from`** links the new name to the old one, for types, fields, states, events, rules, steps and processes. Moving a definition between modules is a rename too: `renamed from crm.Customer`.
+- **Without it, the meaning changes.** `morph plan` would otherwise show a deleted type and a new one, and every existing instance would lose its type. With it, the plan shows a rename: no instance, relation or event is touched.
+- **Old names keep working for a while.** References that use the old name still resolve, with a deprecation warning from `morph check`. `morph fmt --rename` rewrites them. When no reference is left, the old name can be dropped.
+- **History keeps the names it had.** A rename is an event with a valid time, so the model knows what something was called at any moment: "show last year's report with last year's names" and "show it with today's names" both have exact answers.
+- **Collisions are caught.** A new definition may not take a name that is still in use as an old name of another, within the same module.
+
+### 5.4 Merging and splitting
+
+Modules, definitions and whole organizations join and divide over time. Morph says where something came from, so identities, instances and history follow:
+
+```
+morph v0.2
+module commerce merged from [sales, billing] owner role(CommerceArchitect)
+
+# sales.Customer (section 5.2) is divided by its stage.
+type Lead split from sales.Customer where stage = prospect
+  "A company we are talking to, without a contract" : Actor { }
+
+type Client split from sales.Customer where stage != prospect
+  "A company with a contract, current or past" : Actor {
+  contract_value: Money
+}
+
+# Two records of the same payer become one.
+type Payer merged from [sales.BillingContact, billing.Account]
+  "Whoever receives and pays our invoices" : Actor { }
+```
+
+- **`merged from [ … ]`** joins several definitions, or several modules, into one. Instances of the old types become instances of the new one; their history stays theirs.
+- **`split from … where …`** takes the part of a definition chosen by a condition on its instances. The rest stays where it was, or goes to another `split from`. `morph check` proves that the conditions together cover every instance exactly once.
+- **Instances merge and split by events.** Finding that two customer records are the same customer is a fact about the running world, so it is an event (`IdentitiesMerged`), not code; an agent may propose matches, and they stay proposed until approved.
+- **Organizations** merge the same way at a larger scale: the acquired company's model arrives as its own modules with its full history, `relate` records how the two vocabularies correspond, and conflicting rules surface as issues.
+
+Every merge and split has a valid time, so `morph render --at 2025-03-01` shows the model as it stood on that day: its modules, names, rules and policies, and `--as-known-at` shows it as it was known at another moment.
+
+### 5.5 The language and the model change too
+
+Nothing is fixed for ever, including Morph and the rules of Morphaion itself.
+
+**The language has versions.** A file may start with the version it is written in:
+
+```
+morph v0.2
+module sales
+```
+
+The compiler reads every supported version, `morph fmt --upgrade` rewrites a file to the current one, and `morph check` reports constructs that a newer version has replaced.
+
+**Most axioms are policies, written in Morph.** The model separates a small kernel from policies (see [`model.md`](model.md), section 5). Policies, such as "agent knowledge stays proposed until approved" or "a request is done only with evidence", are ordinary rules in the `morphaion` module:
+
+```
+module morphaion owner ModelGovernanceBoard
+
+rule AgentKnowledgeProposed on Knowledge {
+  when    author.kind = agent
+  require approvals(role(KnowledgeOwner)) >= 1
+  because "Agent output stays proposed until a person with authority approves it"
+}
+```
+
+An organization changes a policy the way it changes anything else: a request with a plan, an approval by the module's owner and, where needed, a migration. Because parts never weaken each other (section 3), a policy cannot be relaxed quietly from another module; it is changed where it is defined, and the change is on record. Every past decision stays judged by the policy that was in force when it was made.
+
+**The kernel changes only by a new epoch.** The few axioms that make change recordable at all (events are kept, every event has one actor and two times, identity does not depend on names) can change too, but only by starting a new epoch of the model. Each event carries the epoch it was recorded under, a new epoch comes with a translation of earlier history, and replay reads every event under the axioms of its own epoch.
+
 ## 6. Toolchain
 
 | Command | What it does |
@@ -663,7 +785,7 @@ A model can therefore be written entirely in the business's own vocabulary while
 | `morph check` | Parses, resolves names and types, finds conflicting or unreachable rules |
 | `morph plan` | Compares the files with the current model and shows the effect: types that change, open instances that migrate, requests a rule now blocks |
 | `morph apply` | Opens a type-change Request with the plan attached; after approval, records the change as one atomic event group |
-| `morph render` | Writes a slice of the current model as Morph, for review or as agent context |
+| `morph render` | Writes a slice of the current model as Morph, for review or as agent context. `--at <time>` renders the model as it stood at that moment, `--as-known-at <time>` as it was known then |
 | `morph check --against <library>` | Compares the model with a standard or policy written as a requirement library and reports every gap (section 9) |
 
 A language server (LSP) gives editors completion, go-to-definition and inline errors.
@@ -706,6 +828,11 @@ The purpose of Morph is to describe processes mathematically and to manage them 
 | `board` | A threshold function over vote events | A decision is reached exactly when the quorum and veto conditions hold |
 | `derive` | A Datalog program; its meaning is the least fixed point | Derivations always terminate and give one result |
 | `migrate` | A map from the states of version n to those of version n+1 | Every open instance has a defined place in the new version |
+| `module`, `import`, `internal` | A name space per module; a qualified name is the pair of module and name | Every reference resolves to exactly one definition; nothing internal is used from outside |
+| `relate … as …` | A typed correspondence between concepts of two modules | Every name shared by two modules is either related or reported |
+| `morph v…`, policies in `morphaion`, epochs | Each event is interpreted under the language version, policy versions and kernel epoch in force when it was recorded | Changing a rule of the model never changes how the past is judged |
+| `renamed from` | Identity is fixed; the name is a time-indexed attribute of the definition | A rename changes no instance, relation or event; references by old names resolve to the same identity |
+| `merged from`, `split from … where …` | Identity merge and split with a valid time; a split is a partition of instances by conditions | Merged instances keep their history; split conditions cover every instance exactly once |
 | The whole model over time | A fold over the event sequence, indexed by valid time and recorded time | Any past state can be rebuilt exactly, as known at any moment |
 
 From these, `morph check` can answer questions a reviewer would otherwise judge by eye:
@@ -720,6 +847,9 @@ From these, `morph check` can answer questions a reviewer would otherwise judge 
 - **Aggregate recursion:** does an aggregate depend, directly or through derivations, on its own result?
 - **Leaks:** can a role read a sealed or restricted payload, directly or through a derived fact, before it is allowed to?
 - **Retention coverage:** does every type with `personal` fields have an erasure requirement?
+- **Shared names:** do two modules define the same name without a `relate` between them? Does a file use a short name that two imports provide?
+- **Renames:** does a change remove a definition and add a similar one where a `renamed from` was probably meant? Are deprecated old names still in use?
+- **Splits:** do the conditions of all `split from` definitions of one source cover each instance exactly once?
 
 Management uses the same objects at run time. The transition system decides which actions are allowed now; the temporal formulas raise issues when a deadline passes; the Datalog program keeps impact, conflicts and blocked requests up to date. One definition, read by a mathematician, a reviewer, an agent and the running system, with the same meaning for each.
 
@@ -787,6 +917,6 @@ Beyond single requirements, the same checks used for any model apply across the 
 
 - **Name and extension:** `Morph` and `.morph` are working names.
 - **Expression library:** which built-in functions ship first (`approvals`, `tests.pass`, `contract.unchanged`, …), and how verification adapters register new ones.
-- **Modules:** how files are scoped per organization and team, and how a team overrides a shared rule.
+- **Overrides across modules:** whether, and how, a team may tighten or relax a rule owned by another module.
 - **Units:** money with currency conversion, and physical units beyond time and money.
 - **Rendering for agents:** how much rationale (`because`) to include by default when Morph is used as context.

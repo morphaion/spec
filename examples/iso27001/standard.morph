@@ -4,6 +4,8 @@
 # reproduced; each `because` is our own one-line summary. A library states
 # what must be true. It says nothing about how an organization does it.
 
+module iso27001
+
 requirement A_5_3 on Organization {
   because "Conflicting duties are kept apart"
   source  standard("ISO/IEC 27001:2022", "A.5.3")

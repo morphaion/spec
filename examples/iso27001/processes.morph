@@ -1,5 +1,7 @@
 # What the organization actually does.
 
+module acme.security
+
 type System : Component {
   tier: enum { critical, standard, internal }
 }
@@ -19,7 +21,7 @@ event AccessReviewed { system: System  by: Person }
 event TriageRecorded { incident: Incident  by: Person }
 
 process AccessManagement v1 {
-  step request  by role(Employee)
+  step submit   by role(Employee)
   step approve  by role(Manager)
   step grant    by agent(Provisioner)
 }

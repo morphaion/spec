@@ -10,6 +10,8 @@
 # standard pattern of the model (DelegationGranted events); this file
 # only adds the organization's limits on it.
 
+module procurement
+
 type CostCenter : Component {
   budget: Money
 }

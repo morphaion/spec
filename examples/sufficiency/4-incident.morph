@@ -7,14 +7,16 @@
 # Round 1 found GAP-1 and GAP-5 here; this version uses the constructs
 # added for them (docs/sufficiency-test.md).
 
-import "1-release.morph"   # Service, Release
+module operations
+
+import delivery
 
 # An incident is an observed gap, so it is an Issue. The work to close it
 # and to prevent it again are Requests that address it.
 type Incident : Issue {
-  service:   Service
+  service:   delivery.Service
   severity:  enum { sev1, sev2, sev3 }
-  caused_by: Release
+  caused_by: delivery.Release
   details:   Text  visible to role(OnCall), role(SecurityLead)
   lifecycle opened -> acknowledged -> mitigated -> resolved -> reviewed
 }
@@ -93,11 +95,11 @@ process ActionItemFlow v1 {
 }
 
 # Mean time to recovery per service over the last quarter.
-derive mttr(s: Service, d: Duration) {
+derive mttr(s: delivery.Service, d: Duration) {
   d = avg(i.resolved_at - i.opened_at for i in s.incidents over last 90d)
 }
 
 # Incidents count against the release that caused them.
-derive release_incidents(r: Release, i: Incident) {
+derive release_incidents(r: delivery.Release, i: Incident) {
   i.caused_by = r and i.severity = sev1
 }

@@ -41,11 +41,12 @@ The model rests on five pillars, named after the Greek words that inspired its n
 | Evolution | *exelixis* | Versioned types and accumulated knowledge |
 | Time | *chronos* | Every fact placed on two time axes, so any past state can be rebuilt |
 
-Three principles follow from them.
+Four principles follow from them.
 
 1. **Type and instance.** Every entity has a type, and types are entities too. Changing a process definition is therefore an ordinary request, tracked like any other.
 2. **Immutability.** Nothing is overwritten or deleted. A correction is a new event, so history is never lost.
 3. **Two layers.** Agents and rule engines work with a small, exact core. People work with familiar patterns, such as an approval flow or an SLA, that compile down to it.
+4. **Everything changes, and every moment can be seen.** Types, names, modules, organizations and even the model's own rules have a history. They merge, split and are renamed, and the whole picture can be rebuilt for any moment, as it was known at any moment.
 
 ## 3. The model
 
@@ -199,7 +200,7 @@ Morphaion stands on decades of enterprise modelling. Its pieces are not new; the
 Three contributions stand out.
 
 1. **Change and operation in one model.** Changing a process and running it are the same concept (a request), so the effect of a change on work in flight is explicit.
-2. **A model that can change itself.** Types are entities with versions. Redefining a process is tracked, reviewed and reversible like any other change.
+2. **A model that can change itself.** Types are entities with versions, names can change without losing identity, and even most of the model's own axioms are versioned rules. Redefining a process, renaming a concept or changing a policy of the model is tracked, reviewed and reversible like any other change, and the past stays judged by the rules of its time.
 3. **Agents as first-class actors.** Agents act under the same rules as people, and what they produce enters as *proposed* knowledge until someone with authority approves it. This addresses a risk earlier work did not face: a model slowly polluted by confident but wrong machine output.
 
 ## 7. Roadmap and invitation
@@ -250,7 +251,7 @@ Requirements over a duration ("below 1% for seven days") are expressed in linear
 
 If Achieved(o, R) is false when the window closes, a missed-outcome issue is derived and every k in K(R) is refuted.
 
-**Axioms.**
+**Axioms.** Axioms 1–5, 15 and 16 form the kernel: what change itself needs in order to be recorded. They change only by opening a new epoch of the model, with a translation of earlier history. The others are policies, written as rules in the model, that an organization may change through a request.
 
 1. Every event has exactly one actor and both timestamps.
 2. State changes only through events; events are never deleted or modified. Personal data they reference may be erased, leaving a marker.
@@ -266,6 +267,8 @@ If Achieved(o, R) is false when the window closes, a missed-outcome issue is der
 12. Knowledge produced by an agent stays proposed until an authorized actor approves it.
 13. An assignment beyond an actor's capacity is an issue.
 14. An outcome requirement never blocks completion; a missed outcome is an issue and refutes the assumptions the request rested on.
+15. A definition's identity never depends on its name; a rename is an event, and references under an old name resolve to the same definition.
+16. Identities may be merged or split by an event with a valid time; earlier events keep their original identities, so the state at any moment reflects the identities valid then.
 
 ## Appendix B. Derivation rules
 
