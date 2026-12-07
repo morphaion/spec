@@ -13,9 +13,24 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/sync-reminder.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/sync-reminder.sh"
+          }
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "agent-tools": {
+      "source": {
+        "source": "github",
+        "repo": "morphaion/agent-tools"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "morphaion@agent-tools": true
   }
 }
