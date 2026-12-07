@@ -447,6 +447,17 @@ rule HospitalRecords_s2 on PublicHospital {
 - **`rank`** places a rule in a precedence; rank names resolve to the precedence that declares them, so one module can use a legal order and another a company policy order.
 - **`then specific`** and **`then later`** add specificity and recency, in the order written. A precedence may leave either out.
 - **`prevails over`** names rules this one prevails over, whatever their rank.
+- **`permit`** names a state the rules must leave room for: a legal permission, not access (who may perform a transition is a role, axiom 8). It is checked for consistency like a requirement and never enforced on the state. A permission that cannot hold together with the other rules is a conflict like any other; where it prevails, the rules that forbid its state are defeated.
+
+```
+rule HealthAct_s11 on Citizen {
+  rank    statute
+  permit  works_as(Nurse) when nationality = foreign
+  because "Foreign nurses may work in public hospitals"
+}
+```
+
+Obligation and prohibition need no clause of their own: an obligation is a `require`, a prohibition a `require` or an `invariant` that the state does not hold.
 
 `morph check` finds every group of rules that cannot hold together and names the rules that cause it. Where precedence orders them, the losing rule is *defeated* for the instances concerned and reported as such; where it cannot, the conflict is reported as an Issue. See [`semantics.md`](semantics.md), section 2.4.
 

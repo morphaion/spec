@@ -1,6 +1,6 @@
 # Sufficiency test, case 5: a constitution
 
-Draft, 2026-12-07. GAP-C1 and GAP-C2 accepted and written into the model (model 6.4, semantics 2.4, language "Precedence"); GAP-C3 to C6 are open.
+Draft, 2026-12-07. GAP-C1, GAP-C2 and GAP-C3 accepted and written into the model (model 6.4, semantics 2.4, language "Precedence"); GAP-C4 to C6 are open.
 
 Round 1 ([`docs/sufficiency-test.md`](../../docs/sufficiency-test.md)) tested processes that run *under* rules. The ISO 27001 example tested processes *against* an outside standard. A constitution goes one step further: it says how rules themselves are made, checked, overturned and changed, including the rules for changing it. It is a test of the model's own evolution machinery, written as a domain.
 
@@ -69,6 +69,8 @@ Today `morph check` catches conflicting *definitions* (two parts declaring a fie
 Axiom 8 knows one kind of permission: who may perform a transition. Law also needs permission as a norm ("foreign nurses may work in public hospitals"), obligation on an actor ("must hold certificate X") and prohibition. The indirect conflict in `rights.morph` is only visible when all three are present: a foreign nurse employed by a public body must hold X, and X can never be issued to them.
 
 **Proposal.** First try it in the standard library: obligation as a requirement on an actor, prohibition as a guard or invariant, permission as a rule that defeats a prohibition (via C1). Add a new construct only if that fails. This is the deontic O / P / F triple; the test is whether it reduces to what exists.
+
+**Resolved**: it reduces, apart from one clause. A norm is a constraint on the state of an entity: its properties, tags and relations, or the events it takes part in. Obligation is a requirement and prohibition a requirement or an invariant, as today. Permission is the only new piece: a `permit` clause, which grants no access (unlike axiom 8) but says the rules must leave room for a state. It is checked like a requirement for consistency, never enforced (model 6.4). Relations of the subject enter the GAP-C2 check as booleans and enumerations, and rules reached through a relation path of fixed length apply to the subject, so the check stays in the decidable fragment (semantics 2.4). The four statutes in `rights.morph` are then a conflict whose minimal core is all four of them, resolved by `LegalOrder` like any other.
 
 ### GAP-C4: void acts
 

@@ -70,9 +70,8 @@ rule HealthAct_s11 on Citizen {
   because "Foreign nurses may work in public hospitals"
 }
 
-# GAP-C3: `permit` does not exist. A permission in law is a norm, not a
-# role grant (axiom 8 only knows who may perform a transition). Wanted:
-# obligation, prohibition and permission on actions, so that check can
-# derive "a foreign nurse employed by a public body must hold X and can
-# never be issued X" as an impossible obligation, with the four rules as
-# its causes.
+# A permission in law is a norm, not a role grant (axiom 8 only knows
+# who may perform a transition). `permit` names a state the rules must
+# leave room for (GAP-C3, resolved; model 6.4, semantics 2.4). morph
+# check finds that a foreign nurse employed by a public body must hold X
+# and can never be issued X, and names the four rules as the minimal core.

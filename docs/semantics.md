@@ -102,9 +102,17 @@ The retention example has no `when`; the group {retention ≥ 10y, retention ≤
 
 **How it is decided.** Conditions are linear arithmetic over integers and decimals, with enumerations and booleans. That fragment admits quantifier elimination, so the ∃∀ question is decidable and an SMT solver answers it. The solver sits behind the verification port, like every other checker.
 
+**Relations in the fragment.** A rule may name a relation of its subject: `holds(Certificate_X)`, `employer is PublicBody`, `works_as(Nurse)`. Seen from the subject, a relation to one fixed entity or one fixed type is a boolean, and the type of the single entity a relation points to is an enumeration, so the check needs no new theory. A rule on another type that reaches the subject through a relation path of fixed length, each step to a single entity (`holder.nationality` on a certificate), applies to the subject too, with the path's fields as variables. Certificate X's invariant `holder.nationality = valdorian` becomes, for a citizen *c*, `holds_X(c) → nationality(c) = valdorian`.
+
+**Permissions.** A rule with `permit φ when w` adds a requirement φ under the condition *w*, for this check only. It is never enforced on the state. A group *G* that contains a permission is a conflict by the definition above. The indirect conflict in the constitution case is one:
+
+> ∃c. foreign(c) ∧ nurse(c) ∧ employer_public(c) ∧ ¬∃s. holds_X(c, s) ∧ (holds_X(c, s) → valdorian(c))
+
+The permission (HealthAct s11), the classification of public nurses (s7), the obligation to hold X (CivilServiceAct s2) and the invariant on X (CertificateAct s3) are its minimal core. Precedence then applies as for any conflict: a prevailing permission defeats the rules that forbid its state for the instances concerned; a permission that is prevailed over is defeated itself.
+
 **Which rules are named.** For a conflict, the check reports a **minimal** unsatisfiable core: a set of rules that conflicts, and from which no rule can be removed without the conflict going away. A solver's core is reduced by deletion (drop one rule, check again), which is cheap because conflicting groups are small. A conflict may have more than one minimal core; each is reported.
 
-**What is not checked.** Rules that depend on a human judgement, an outside verifier, a temporal operator (`within`, `for`) or an aggregate are outside the fragment. They are listed as *not checked for consistency*, never as consistent.
+**What is not checked.** Rules that depend on a human judgement, an outside verifier, a temporal operator (`within`, `for`), an aggregate, or a quantifier over an unbounded set of related entities ("every subcontractor of every supplier") are outside the fragment. They are listed as *not checked for consistency*, never as consistent.
 
 **Precedence.** A precedence is a strict partial order *prevails* over rules, built from, in this order:
 

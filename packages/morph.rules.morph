@@ -55,6 +55,15 @@ kind prevails "Rules this rule outranks directly"
   native morph.rules.prevails v1
 }
 
+# A legal permission: a state the rules must leave room for. It grants
+# no access (that is axiom 8). morph check treats it as a requirement
+# for consistency only; it is never enforced on the state.
+kind permit "A state the rules must leave room for"
+  in rule {
+  header state: Expr ( when condition: Expr )?
+  native morph.rules.permit v1
+}
+
 # Ranks are listed from highest to lowest; 'then' adds specificity and
 # recency, in the order written.
 kind precedence "How rules of one domain outrank each other" {

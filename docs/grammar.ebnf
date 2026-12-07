@@ -662,11 +662,14 @@ Satisfies       ::= 'satisfies' QName ( ',' QName )*
 /* A decision that a requirement does not apply, with its reason. */
 ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
 
-/* Clauses this package adds to rules, requirements and invariants. */
+/* Clauses this package adds to rules, requirements and invariants.
+   'permit' names a state the rules must leave room for: checked for
+   consistency like a requirement, never enforced on the state. */
 RuleClauseExt   ::= 'source' Expr
                   | 'waivable' 'by' Actor ( ',' Actor )*
                   | 'rank' Name
                   | 'prevails' 'over' QName ( ',' QName )*
+                  | 'permit' Expr ( 'when' Expr )?
 
 /* How rules outrank each other when they conflict. Ranks are listed from
    highest to lowest; 'then' adds specificity and recency, in the order
