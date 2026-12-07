@@ -525,9 +525,10 @@ PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
 
 /* A slot is one of the kernel's categories, a reference to a definition
    of a given type, a choice of words, or a list of one of these, written
-   with commas. The categories are Name, QName, Path, Expr, Actor,
-   Duration, Number, Integer, Percent, Money, String, Version, RequestId
-   and Block. Number, Integer, Percent and Money take a leading '-'
+   with commas. The categories are Name, DeclName, QName, Path, Expr,
+   Actor, Duration, Number, Integer, Percent, Money, String, Version,
+   RequestId and Block. A DeclName is the name of a new definition, with
+   an alias or origin where the kernel allows one (A.2). Number, Integer, Percent and Money take a leading '-'
    (range -40 to 40).
    A Block is one nested instance, or several inside '{ … }' in sequence;
    its instances are the kinds placed in the kind that declares the slot,
