@@ -11,7 +11,7 @@ kind enum "A fixed set of values"
 }
 
 rule EnumNamedAtTop on enum {
-  when    place = module
+  when    place = top
   require name != none
   because "An enumeration at the top of a module is referred to by its name"
 }

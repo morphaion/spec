@@ -22,7 +22,7 @@ type Person : Actor { }
 # What happened, in story time. Valid time is when it happened in the
 # story; recorded time is when the audience learns it (see GAP-T3).
 
-event Argument { between: Person, Person  about: Text }
+event Argument { between: set of Person  about: Text }
 event Fall     { victim: Person }
 event Push sealed until scene(3, 4) {                # the reveal
   by: Person  victim: Person

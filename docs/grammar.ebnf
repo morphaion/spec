@@ -233,8 +233,11 @@ CompareOp       ::= '=' | '!=' | '<' | '<=' | '>' | '>='
 
 /* Metric temporal operators:
      owner != none within 48h of submitted
-     error_rate < 1% for 7d */
-Temporal        ::= 'within' Duration ( ( 'in' | 'on' ) QName )? 'of' Path
+     owner != none within sla of submitted     a Duration field
+     error_rate < 1% for 7d
+   A limit may be a path to a Duration: a field, or a slot of a kind in
+   its 'means' (language 2.2, the sla kind). */
+Temporal        ::= 'within' ( Duration | Path ) ( ( 'in' | 'on' ) QName )? 'of' Path
                   | 'for' Duration
 
 Primary         ::= Literal
@@ -433,6 +436,11 @@ Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
    appear. Clauses are written inside '{ … }' after the header, or
    directly after it when the kind says 'body inline'.
 
+   ': rule' after the name makes a kind take every clause of the kernel's
+   rule, or of another kind when its name is given: a requirement is written like a rule,
+   with its own name and header.
+     kind requirement "A rule that a request must meet" : rule { … }
+
    'bare' marks a kind whose instances are written without the kind's
    name: the header pattern starts at once. A bare kind has no place of
    its own; it is used only as the type of a slot in another kind, as
@@ -448,7 +456,8 @@ Symbol          ::= '{' | '}' | '(' | ')' | '[' | ']'
      'means'   kernel definitions in which the slots appear by their
                labels. An instance is replaced by these definitions, with
                each label standing for what the instance wrote there. */
-KindDef         ::= 'kind' DeclName String? ( 'in' Place ( ',' Place )* )? '{' KindItem* '}'
+KindDef         ::= 'kind' DeclName String? ( ':' ( 'rule' | QName ) )? ( 'in' Place ( ',' Place )* )?
+                    '{' KindItem* '}'
 
 /* LL(2): 'type' and 'rule' are followed by 'header' or by ',' or '{'. */
 Place           ::= 'module'
@@ -488,7 +497,8 @@ PatternItem     ::= Name ':' Slot            /* a slot, with its label   */
    and Block. A Block is one nested instance, or several inside '{ … }'.
    Any other name is a type: the slot takes a QName that must resolve to
    a definition or instance of that type. A choice of words has at least
-   two words: start: running | stopped. */
+   two words: start: running | stopped. A label is a name, so it is
+   never a reserved word. */
 Slot            ::= ( 'list' 'of' )? QName ( '|' QName )*
 
 

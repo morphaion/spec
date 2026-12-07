@@ -66,14 +66,14 @@ kind transition_target "Where a transition leads" {
 
 kind transition_trigger "What fires a transition by itself" {
   bare
-  header on event: QName ( or more: QName )* ( where condition: Expr )?
+  header on first: QName ( or more: QName )* ( where condition: Expr )?
   header after delay: Duration
   native morph.lifecycle.trigger v2
 }
 
 kind transition_completion "The event that completes a durable transition" {
   bare
-  header event: QName ( or more: QName )* ( where condition: Expr )?
+  header first: QName ( or more: QName )* ( where condition: Expr )?
   native morph.lifecycle.completion v1
 }
 

@@ -6,7 +6,7 @@ module morph.governance layer 2 owner role(MorphMaintainer)
 kind board "A collective actor that decides by votes" {
   header   name: DeclName
   optional members "[" people: list of Actor "]"
-  optional quorum count: Integer
+  optional quorum size: Integer
   optional veto holders: list of Actor
   optional humans at least minimum: Integer
   optional agents vote: advisory | voting
