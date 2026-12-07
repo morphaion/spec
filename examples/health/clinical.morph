@@ -6,7 +6,7 @@
 #   clinical.morph  patients, observations, guidelines and their precedence
 #   care.morph      diagnostic work-up, treatment plan, outcome, deviation
 #
-# GAP-H1 … GAP-H4 mark what cannot be said yet; see README.md.
+# GAP-H4 marks what cannot be said yet; H1 to H3 are resolved. See README.md.
 
 module ward
 
@@ -20,6 +20,7 @@ type Patient : Actor {
   name:      Text     personal
   born:      Date     personal
   weight:    Decimal  personal              # kg
+  height:    Decimal  personal              # cm
   pregnant:  Boolean  personal
   diabetic:  Boolean  personal
   visible to role(Clinician), role(Nurse)
@@ -44,13 +45,18 @@ metric heart_rate on Patient from port(BedsideMonitor)
 
 metric egfr on Patient from port(LabSystem)
   query "egfr_ckd_epi" unit ml_min every 1d
-# GAP-H2: eGFR is a non-linear formula of creatinine, age and sex. Morph
-# cannot compute it (no multiplication of variables, no exponents), so it
-# comes in as a metric computed outside. Fine for eGFR; a problem when a
-# dose rule itself is non-linear (body surface area for chemotherapy).
+# eGFR is a non-linear formula of creatinine, age and sex. The lab
+# system reports it, so it is an observed metric. Body surface area is
+# computed from the patient's own fields by a declared function outside
+# the model (GAP-H2, resolved; model 6.5, semantics 2.5). Each value is
+# recorded with its inputs; a new weight makes it stale until recomputed.
+
+metric bsa on Patient computed by port(ClinicalCalc)
+  function "mosteller" from weight, height
+  unit m2 range 0.2 to 3.5
 
 type Medication : Component {
-  substance: enum { metformin, statin, warfarin, ibuprofen, insulin }
+  substance: enum { metformin, statin, warfarin, ibuprofen, insulin, cisplatin }
 }
 
 type Prescription : Request {
@@ -110,4 +116,11 @@ rule WeightBasedDose on Prescription {
   when    medication.substance = insulin
   require dose_mg <= 1 * patient.weight          # a constant times a field: linear
   because "Starting dose at most 1 unit per kg (illustrative)"
+}
+
+rule CisplatinDoseByBSA on Prescription {
+  rank    protocol
+  when    medication.substance = cisplatin
+  require dose_mg <= 100 * patient.bsa           # a constant times a metric: linear
+  because "Dosed per square metre of body surface (illustrative)"
 }

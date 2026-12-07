@@ -575,6 +575,21 @@ requirement HealthyService on Service {
 }
 ```
 
+A value the model must not compute itself, because it is not linear (a clinical formula, a rating) or not arithmetic at all (a probability from a decision-support tool), is a *computed* metric: a named, versioned function of the entity's own fields, supplied by an adapter.
+
+```
+metric bsa on Patient computed by port(ClinicalCalc)
+  function "mosteller" from weight, height
+  unit m2 range 0.2 to 3.5
+
+rule CisplatinDoseByBSA on Prescription {
+  when    medication.substance = cisplatin
+  require dose_mg <= 100 * patient.bsa
+}
+```
+
+Each value is recorded with the inputs it was computed from and the function's version, and is never recomputed by the model. When an input changes, the value is stale and rules that use it are unknown until the adapter records a new one. In the consistency check the metric is a variable within its range, so `100 * patient.bsa` stays linear. See model 6.5 and [`semantics.md`](semantics.md), section 2.5.
+
 ### Calendars and schedules
 
 ```

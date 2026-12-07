@@ -1,6 +1,6 @@
 # Sufficiency test, case 7: rules of a game
 
-Draft, 2026-12-07. GAP-S1 accepted as `clock` (model 4.9, semantics 1.5); S2 and S3 are open.
+Draft, 2026-12-07. GAP-S1 accepted as `clock` (model 4.9, semantics 1.5); GAP-S2 accepted as a value from outside (model 6.5); S3 is open.
 
 Football and basketball are small, closed rule systems that everyone knows: a clock, a score, a referee whose calls are facts, and video review that changes the past. They test whether the model holds for rules that are played in seconds, not weeks. Both files are simplified and paraphrased; they are not the official rulebooks.
 
@@ -31,7 +31,7 @@ VAR is the most interesting result: the model needed nothing new to let a later 
 | # | Gap | Kind | Severity |
 |---|---|---|---|
 | S1 | Clocks that run and stop on events (game clock, shot clock, added time) | Language | High, **resolved** |
-| S2 | Space: positions, lines, offside | Model boundary | Low |
+| S2 | Space: positions, lines, offside | Model boundary | Low, **resolved** |
 | S3 | Sub-second order between events from different sources | Semantics (1.1) | Medium |
 
 ### GAP-S1: event-driven clocks
@@ -42,6 +42,8 @@ VAR is the most interesting result: the model needed nothing new to let a later 
 
 Offside and the three-point line are geometry. **Proposal: keep it out.** Positions arrive as facts from an adapter or as a referee's judgement, which is how the games themselves work.
 
+**Resolved** as proposed (model 6.5): positions are observed metrics from a tracking adapter, and the call is evidence recorded by the referee.
+
 ### GAP-S3: precise order
 
 A buzzer beater turns on milliseconds between two sources (the shot, the clock). **Proposal:** a declared time precision per event source, and a rule that orders events from a designated authoritative source (the timing system) before ties fall back to recording order.
@@ -49,5 +51,5 @@ A buzzer beater turns on milliseconds between two sources (the shot, the clock).
 ## Next
 
 1. ~~Decide S1.~~ Done 2026-12-07.
-2. Decide S2 and S3.
+2. ~~Decide S2.~~ Done 2026-12-07. Decide S3.
 3. Use `clock` for the SLA that pauses while waiting for the customer in round 1's incident case.

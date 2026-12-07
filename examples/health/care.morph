@@ -35,11 +35,11 @@ differential Cause for Encounter {
   chosen by   role(AttendingPhysician)
 }
 
-# GAP-H1: clinicians reason with likelihoods ("pre-test probability 30%,
-# positive test, now 80%"). Assumption states are discrete (untested,
-# supported, contradicted, inconclusive). A probability on knowledge
-# would need a new, explicitly non-decidable layer, or stay outside as a
-# metric from a decision-support adapter.
+# Clinicians reason with likelihoods ("pre-test probability 30%,
+# positive test, now 80%"). A probability is a computed metric from a
+# decision-support adapter, recorded with the findings it used; rules
+# compare it with thresholds, and assumption states stay discrete
+# (GAP-H1, resolved; model 6.5, semantics 2.5).
 
 event ConsentGiven   { patient: Patient  for: Text }
 event ConsentRevoked { patient: Patient  for: Text }

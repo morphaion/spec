@@ -883,9 +883,19 @@ ClockClause     ::= 'initially' ( 'running' | 'stopped' )
 
 /* ---------- D.10 Layer 3, morph.observe: metric ---------- */
 
-/* Native: a measurement taken through an observation port. */
-MetricDef       ::= 'metric' DeclName 'on' QName 'from' 'port' '(' Name ')'
-                    'query' String ( 'unit' ( Name | '%' ) )? ( 'every' Duration )?
+/* Native: a value from outside the model. Observed: a measurement taken
+   through an observation port. Computed: a named, versioned function of
+   the entity's own values, supplied by an adapter; each value is recorded
+   with its inputs and never recomputed by the model. A range bounds the
+   value in the consistency check. */
+MetricDef       ::= 'metric' DeclName 'on' QName MetricSource
+                    ( 'unit' ( Name | '%' ) )?
+                    ( 'range' '-'? Number 'to' '-'? Number )?
+                    ( 'every' Duration )?
+
+MetricSource    ::= 'from' 'port' '(' Name ')' 'query' String
+                  | 'computed' 'by' 'port' '(' Name ')' 'function' String
+                    'from' Path ( ',' Path )*
 
 
 

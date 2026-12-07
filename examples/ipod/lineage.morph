@@ -93,10 +93,11 @@ type Feature : Concept { }
 #   - What did we believe about the 6G connector when this file was
 #     written? (two sources disagreed: a belief, semantics 5.2, see README)
 
-# GAP-I1: the shape. "Thinner", "rounded edges", "tall form factor" are
-# what the sources stress most, and they are geometry and judgement. As
-# with sports (S2) and the processor (P1), the proposal is to keep shape
-# out and take it as evidence (CAD files, photos) from an adapter.
+# The shape. "Thinner", "rounded edges", "tall form factor" are what
+# the sources stress most, and they are geometry and judgement. As with
+# sports (S2) and the processor (P1), shape stays out and comes in as
+# evidence (CAD files, photos) from an adapter (GAP-I1, resolved; model
+# 6.5).
 #
 # GAP-P2 again: variants. Within one generation there are several
 # storage sizes and, for the 4G, a colour and a mono version. Today each

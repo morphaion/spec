@@ -34,7 +34,7 @@ One fact makes this case fit better than expected: a **chemical reaction network
 |---|---|---|---|
 | K1 | Cycles of reactions that end because something runs out | Semantics (6) | High |
 | K2 | Counts of identical things vs individual identities | Model | Medium |
-| K3 | Rates, probabilities and kinetics | Model boundary | Low |
+| K3 | Rates, probabilities and kinetics | Model boundary | Low, **resolved** |
 | K4 | Questions about every possible run (reachability), not one recorded run | Semantics + tooling | High |
 
 ### GAP-K1: cycles that end
@@ -48,6 +48,8 @@ Twelve molecules can be twelve entities. A mole cannot. The case uses counts per
 ### GAP-K3: kinetics
 
 Rates multiply concentrations (k·[H₂]·[Cl·]), which is not linear and not deterministic at the molecular scale. **Proposal: keep it out**, like geometry in sports and clock cycles in the processor: a simulator adapter decides which collision happens next and records it as an event, and the model checks what it records.
+
+**Resolved** as proposed (model 6.5): the simulator is an actor that records events, and a rate, where a rule needs one, is a computed metric.
 
 ### GAP-K4: reachability
 

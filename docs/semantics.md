@@ -127,6 +127,16 @@ The first principle that orders two rules decides; later ones are not consulted.
 
 **Reporting.** A resolved conflict is reported with its resolution; the defeated rule shows as *defeated* on each instance it concerns. An unresolved conflict is an Issue whose causes are the rules of its core. Neither blocks `morph apply`: the model records what the rules say, including that they contradict.
 
+### 2.5 Values from outside
+
+Some values are not computed by the model: non-linear formulas, probabilities, geometry, results of outside tools (model 6.5). They are recorded values from declared sources.
+
+- **Recording.** A computed metric *m* on an entity *e* is a function *f* of declared inputs *x₁ … xₙ* (fields or fixed-length paths of *e*). Its adapter records `MetricComputed(m, e, f, version, inputs, value)`, with the valid time of the latest input it read. The fold reads the latest such event in the order of 1.1. It never calls *f*, so replay is exact and deterministic.
+- **Staleness.** The value of *m* on *e* at *t* is *current* when the inputs recorded with it equal the inputs at *t*, and *stale* otherwise. A stale or missing value is unknown, so a rule that needs it is unknown (2.1), never violated. A change of an input asks the adapter for a new value; a retroactive correction of an input makes the values computed from it stale over the corrected range, like any derived fact (1.4).
+- **In the consistency check.** A metric is a fresh variable, bounded by its declared range if it has one. A constant times a metric is linear, so `dose_mg <= 100 * bsa` stays inside the fragment of 2.4. A product of two metrics, or of a metric and a field, does not; it is declared as one computed metric instead. Because the variable is free within its range, the check is sound but may report conflicts that real values of *f* never reach; a conflict that involves a metric says so.
+- **Thresholds.** A derivation may map ranges of a metric to a finite set of states (`likely when posterior >= 0.7`). Numbers then enter Datalog only through comparisons with constants.
+- **Evidence and outside actors.** A verdict from an outside tool is evidence for a requirement, verified through the verification port as before. An adapter that decides what happens next records events as an actor. Neither adds anything to the evaluation.
+
 ## 3. Consistency under concurrency
 
 Datalog decides what follows from a state. It does not decide which of two simultaneous changes may happen. Two purchase requests of 7,000 € and 6,000 € against a budget of 10,000 € each pass a check on the same state; together they overspend by 3,000 €. Morph therefore distinguishes two kinds of rule:
@@ -216,7 +226,7 @@ A fact in the model is what the organization holds true: approved knowledge, rec
 | `BeliefStated` (holder, statement, degree, grounds) | The holder holds the statement to the given degree. Recorded by the holder, or by another actor as an attribution (`attributed by`), which names who claims to know it |
 | `Asserted` (actor, statement) | The actor stated it: in a meeting, a report, a paper, a scene. An assertion says nothing about belief |
 
-- **Degrees.** *certain*, *likely*, *suspected*, *doubtful*, *disbelieved*: an ordered scale, not a probability. A probability, where one is needed, comes from an adapter as a metric (GAP-H1 in the health case stays open).
+- **Degrees.** *certain*, *likely*, *suspected*, *doubtful*, *disbelieved*: an ordered scale, not a probability. A probability, where one is needed, comes from an adapter as a computed metric, and thresholds map it to a degree (2.5).
 - **Current belief.** The holder's belief about a statement at time *t* is the latest `BeliefStated` for that pair at or before *t*, in the event order of 1.1. A retroactive attribution ("she suspected it since Monday") is an ordinary late event.
 - **Mistaken.** A belief is *mistaken* at *t* when its holder is *certain* or *likely* of a statement the model holds false at *t*, or disbelieves one it holds true. This is relative to what the model holds, never to an outside truth: when the model's own view changes, which beliefs count as mistaken changes with it.
 - **Insincere.** An assertion is *insincere* when its actor, at its valid time, is recorded as *doubtful* of the statement or *disbelieving* it. Only recorded beliefs count: an assertion with no belief recorded behind it is simply an assertion.
@@ -237,6 +247,7 @@ Each layer gives its own guarantees. A guarantee in one layer does not carry ove
 | Rules | Every conflict among checkable rules is found and named by a minimal core; a resolved one names its winner (2.4) | Decidable fragment, quantifier elimination, deletion-based core minimization | Rules outside the fragment (judgement, temporal, aggregates), which are listed as not checked |
 | Clocks | A deadline on a stopped clock never passes; a late stop moves it | Elapsed time is a fold over ordered events, piecewise linear (1.5) | A clock that never runs again; timers on it need a wall-clock competitor |
 | Beliefs | Every belief has one holder, one degree at each moment, and its grounds; mistaken and insincere are derived, never asserted | Beliefs are events folded per holder (5.2) | Whether a recorded belief is what the holder really thought; nested beliefs |
+| Outside values | Replay is exact; a value is used only while its inputs are unchanged | Computed metrics are recorded with their inputs and function version, never recomputed (2.5) | Whether the outside function is correct |
 | Requirements | Each has exactly one status (2.1) | Three-valued evaluation, open world for outside facts | Whether an outside verifier tells the truth |
 | Processes | Soundness: every instance can end, nothing is left running | Constructs map to block-structured workflow nets, for which soundness is decidable; `first`, `collect` and `for each` are bounded | Termination of sub-processes that call each other: the call graph must be acyclic, or `morph check` rejects it |
 | Transitions | Every state named is declared; a refinement never changes the owner's steps; every durable transition ends, completed or aborted; at most one is in flight per lifecycle | States are a declared finite set; `within` on every durable transition; optimistic concurrency on the subject (4.1) | Whether the outside work behind a `does` really happened as reported |

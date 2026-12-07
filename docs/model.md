@@ -144,7 +144,7 @@ A verifiable condition on the state. Three subtypes:
 - **Attribution is not claimed.** Several requests can serve one goal and outside factors move metrics too. The model records what was expected, when it was measured and what was found; it does not assert that one request caused the result.
 - **Template and instance:** a Request type carries requirement templates, completion and outcome alike, that are verified per instance. Quality of hire, for example, is an outcome template on the application type.
 - **Verification kinds:** automated test, contract, metric, temporal condition, human approval. Each kind is an adapter behind the verification port.
-- **Metrics are declared,** not assumed: each names its observation port, its query, its unit and its sampling interval. A requirement can only refer to declared metrics.
+- **Metrics are declared,** not assumed: each names its observation port, its query, its unit and its sampling interval. A requirement can only refer to declared metrics. A *computed* metric is a declared function of the entity's own values, supplied by an adapter, for what the model does not compute itself (6.5).
 - **Arithmetic and aggregates:** conditions may use linear arithmetic (sums, differences, multiples by a constant, percentages) and aggregates (`sum`, `count`, `min`, `max`, `avg`) over relations and time windows, for example a budget check or a matching tolerance.
 - **Waivers:** a requirement may declare who can waive it. A waiver is a Decision with a reason, an approver, one instance and an expiry; it is reported, never silent (see 6.3).
 - **Time conditions:** deadlines, SLAs, durations ("below 1% for 7 days").
@@ -328,6 +328,7 @@ Patterns are what people use. Each compiles to core concepts.
 | Delegation | `delegates` relation with a validity interval and a scope + limiting rules (6.2) |
 | Waiver | Decision scoped to one instance and one requirement + approver + expiry (6.3) |
 | Precedence | Ranks and ordering principles over rules + consistency check + defeated status (6.4) |
+| Value from outside | Observed or computed metric, or evidence, recorded as an event from a declared source (6.5) |
 
 ### 6.1 Consensus
 
@@ -374,6 +375,26 @@ Rules come from many places: laws, standards, company policy, team practice. Som
 - **Changes show their conflicts.** `morph plan` runs the check on the proposed model, so a change lists the conflicts it adds and removes before it is approved.
 - **A norm is a constraint on state.** Obligation, prohibition and permission (the deontic triple) need no construct of their own. A norm constrains what can be said about an entity (4.12): a property (`retention <= 5y`), a tag, a relation (`holds(Certificate_X)`), or an event (`report within 72h`). An obligation is a requirement; a prohibition is a requirement or an invariant that the constrained state does not hold. Whom a norm addresses is a relation too: the actor who plays the role the rule names.
 - **A permission is a state the rules must leave room for.** A legal permission ("foreign nurses may work in public hospitals") grants no access, unlike `has_permission` (axiom 8), which says who may perform a transition. It says that a state is legitimate. A `permit` clause on a rule is checked like a requirement for consistency, and never enforced on the state: if no state allows the permitted one together with the other rules that apply, the permission and those rules are a conflict, with a minimal core and precedence as above. A permission that prevails defeats the rules that forbid its state; one that loses is defeated itself. See [`semantics.md`](semantics.md), section 2.4.
+
+### 6.5 Values from outside
+
+The model computes only what stays decidable: linear arithmetic, aggregates and stratified Datalog. Much of what rules need is none of these: a clinical formula, a probability, a rating, a reaction rate, a position on a pitch, whether a circuit forwards correctly, the shape of a product. Such a value is never computed by the model. It enters as a recorded value from a declared source, and rules check what is recorded. There are three forms:
+
+| Form | What it is | Example |
+|---|---|---|
+| **Observed metric** | A measurement of the world through an observation port | heart rate, error rate, units shipped |
+| **Computed metric** | A named, versioned function of the entity's own values, supplied by an adapter | body surface area from weight and height, an Elo rating change, a post-test probability |
+| **Evidence** | A verdict of an outside tool or person about an artefact, recorded against a requirement | a formal proof that the RTL forwards, CAD measurements, an offside call |
+
+An adapter that decides what happens next, such as a simulator choosing the next collision, is not a value source but an actor: it records events, under the same rules as any other actor.
+
+- **Declared.** A computed metric names its port, its function, its inputs (fields or paths of the entity) and its unit, and may declare a range. A rule can only refer to a declared metric.
+- **Recorded, never recomputed.** Each value is an event that carries the inputs as read, the function and its version, and the result. Replay reads the recorded value, so history stays exact even after the function changes.
+- **Stale is unknown.** When an input changes after a value was computed, the value is stale. Rules that use it are *unknown* (semantics 2.1) until the adapter records a new one.
+- **Opaque in the consistency check.** A metric is a variable inside its declared range. The check stays decidable and sound, but may report a conflict that no real value reaches; such a conflict names the metric, so a reader can judge it.
+- **Numbers become states by thresholds.** A rule compares a metric with a constant, and a derivation may map ranges to a discrete state, such as a probability to a degree of belief. Degrees and assumption states stay discrete.
+
+See [`semantics.md`](semantics.md), section 2.5.
 
 ## 7. Derivations (Datalog sketch)
 

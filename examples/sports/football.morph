@@ -80,9 +80,9 @@ invariant NoReturn on Substitution {
 }
 
 # Offside is a judgement on positions at the moment the ball is played.
-# GAP-S2: the model has no geometry. Positions arrive as facts from an
-# adapter (assistant referee, tracking), and the referee's call is the
-# event that counts.
+# The model has no geometry. Positions arrive as facts from an adapter
+# (assistant referee, tracking), and the referee's call is the event that
+# counts (GAP-S2, resolved; model 6.5).
 
 process PlayMatch v1 for Match {
   step kick_off by role(Referee) moves scheduled -> first_half

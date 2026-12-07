@@ -125,11 +125,11 @@ This case used two of the model's evolution axioms on real history, migration (a
 
 | # | Gap | Kind | Severity |
 |---|---|---|---|
-| I1 | Shape and appearance (thinner, rounded, tall) | Model boundary | Low |
+| I1 | Shape and appearance (thinner, rounded, tall) | Model boundary | Low, **resolved** |
 | P2 | Variants within a generation (sizes, colour vs mono) | Model | High, seen again (processor case) |
 | I2 | No notation for recorded facts, and no valid time on a definition change: the history is written as a sequence of files and `# event:` comments | Language | Medium |
 
-**I1** is proposed to stay out, as with geometry in sports and clock cycles in the processor: CAD files and photos come in as evidence through an adapter.
+**I1** stays out, as with geometry in sports and clock cycles in the processor: CAD files and photos come in as evidence through an adapter. **Resolved** as proposed (model 6.5).
 
 **I2**: Morph files describe the definitions as they are now; events are recorded at run time through the actor port. A case that is mostly history needs two things the language lacks: a valid time for a definition change (today a change takes effect when it is applied), and a way to record facts by hand, for examples, tests and imports. `replay.sh` shows both as proposals: `morph apply --valid-from <time>`, and `morph record <Event> field=value … --valid <time>`, checked against the declared event types. It would also give the planned parser tests their input.
 

@@ -9,7 +9,7 @@
 # they consume and produce, what must always hold (atoms are conserved),
 # which states can be reached, and, for one recorded run, exactly which
 # event caused which. Rates and probabilities (kinetics) are left to a
-# simulator adapter; see GAP-K3. The mechanism is the textbook
+# simulator adapter, an actor (GAP-K3, resolved; model 6.5). The mechanism is the textbook
 # hydrogen-chlorine chain, simplified: no wall reactions, no third body.
 
 module vessel

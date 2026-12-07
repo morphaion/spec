@@ -10,6 +10,7 @@ import morph.lifecycle
 import morph.enum
 import morph.rules
 import morph.time
+import morph.observe
 
 enum Color  { white, black }
 enum Kind   { king, queen, rook, bishop, knight, pawn }
@@ -182,7 +183,13 @@ requirement NoFlag on Game {
 # re-derived from the corrected history; the moves after it are kept and
 # flagged by an invalidated-transition issue (semantics 1.3).
 
-# GAP-CH4: ratings. The Elo update uses 1 / (1 + 10^(d/400)), which is not
-# linear. As with geometry and kinetics, it is computed outside and
-# recorded as an event from a rating adapter.
+# Ratings (GAP-CH4, resolved; model 6.5, semantics 2.5). The Elo update
+# uses 1 / (1 + 10^(d/400)), which is not linear. The change is a
+# computed metric, recorded with the ratings and result it used; adding
+# it to a rating is linear again. The rating adapter records the result.
+
+metric white_rating_change on Game computed by port(Ratings)
+  function "fide-elo" from white.rating, black.rating, result
+  unit points range -40 to 40
+
 event RatingChanged { player: Player  rating: Integer }

@@ -36,13 +36,15 @@ The roll-up was the open question going in: an aggregate over a recursive relati
 
 | # | Gap | Kind | Severity |
 |---|---|---|---|
-| P1 | Cycle-level behaviour of the circuit | Model boundary | Low |
+| P1 | Cycle-level behaviour of the circuit | Model boundary | Low, **resolved** |
 | P2 | Variants and product lines: features, products, blocks present only in some | Model | High |
 | P3 | Requirements that hold for each member of a named set (timing corners) | Language | Medium |
 
 ### GAP-P1: the circuit itself
 
 Whether the pipeline forwards correctly is a property over clock cycles. **Proposal: keep it out**, as with geometry in the sports case (GAP-S2): tools prove it and the model records the proof as evidence.
+
+**Resolved** as proposed (model 6.5): a proof from a formal tool is evidence for a requirement.
 
 ### GAP-P2: variants
 
@@ -54,5 +56,5 @@ Timing must close in every corner. **Proposal:** a named set (`corners PVT { …
 
 ## Next
 
-1. Review; accept, change or reject P1 to P3.
+1. Review; accept, change or reject P2 and P3 (P1 resolved 2026-12-07).
 2. P2 is the second strong candidate after T2 (beliefs): both are general, and both showed up in a domain that seemed narrow.

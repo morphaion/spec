@@ -1,6 +1,6 @@
 # Sufficiency test, case 6: diagnosis and treatment
 
-Draft, 2026-12-07. GAP-H3 accepted as `differential` (model 4.3, semantics 5.1); H1, H2 and H4 are open.
+Draft, 2026-12-07. GAP-H3 accepted as `differential` (model 4.3, semantics 5.1); GAP-H1 and H2 accepted as values from outside (model 6.5, semantics 2.5); H4 is open.
 
 Clinical work is the model's own loop: an observed problem (symptoms), a hypothesis (diagnosis), an intervention (treatment), and a measured outcome that supports or contradicts the hypothesis. This case tests whether that loop, and the consistency and precedence check accepted from the constitution case (model 6.4), carry over to medicine.
 
@@ -35,8 +35,8 @@ A fictional ward. Every clinical rule and number is illustrative and simplified;
 
 | # | Gap | Kind | Severity |
 |---|---|---|---|
-| H1 | Likelihoods on knowledge (pre- and post-test probability) | Model | High |
-| H2 | Non-linear clinical formulas (eGFR, body surface area) inside rules | Language | Medium |
+| H1 | Likelihoods on knowledge (pre- and post-test probability) | Model | High, **resolved** |
+| H2 | Non-linear clinical formulas (eGFR, body surface area) inside rules | Language | Medium, **resolved** |
 | H3 | Differential diagnosis: competing, mutually exclusive assumptions tested together | Model (4.3) | High, **resolved** |
 | H4 | The patient as approver of a waiver, with consent as evidence | Pattern (6.3) | Low |
 
@@ -44,9 +44,13 @@ A fictional ward. Every clinical rule and number is illustrative and simplified;
 
 Assumption states are discrete on purpose (semantics 5), which keeps every check decidable. Diagnosis reasons with probabilities that tests update. **Options:** keep probabilities outside, as a metric from a decision-support adapter that rules may only compare against a threshold (decidable, cheap); or add a probabilistic layer to Knowledge, explicitly outside the decidable fragment, the way judgement is. The first is enough for this case.
 
+**Resolved** with the first option (model 6.5, semantics 2.5): a probability is a computed metric from a decision-support adapter, recorded with the findings it was computed from. Rules compare it with thresholds, and a derivation may map it to a degree of belief; assumption states and degrees stay discrete and decidable.
+
 ### GAP-H2: non-linear formulas
 
 eGFR and body surface area are not linear. Morph keeps arithmetic linear so conditions stay decidable. **Proposal:** a declared *computed metric*: a named, versioned function supplied by an adapter, used in rules as an opaque value. The consistency check then treats it as a free variable, which is sound but may report a conflict that real values never reach.
+
+**Resolved** as proposed (model 6.5, semantics 2.5), with a declared range that bounds the variable. A constant times a metric stays linear, so the chemotherapy dose rule is written directly: `require dose_mg <= 100 * patient.bsa` (`clinical.morph`).
 
 ### GAP-H3: differential diagnosis
 

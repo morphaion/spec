@@ -88,10 +88,10 @@ requirement NoDataHazard on Core {
   because "A result is forwarded or the pipeline stalls; no stale register is read"
   source  doc("pebble-microarch-v1", "3.2")
 }
-# GAP-P1 (boundary): whether the RTL really forwards is a property of
-# the circuit over cycles. The model does not decide it and should not;
-# a formal tool proves it and records the proof as evidence. Recorded to
-# confirm the boundary in review, not to close it.
+# Whether the RTL really forwards is a property of the circuit over
+# cycles. The model does not decide it and should not; a formal tool
+# proves it and records the proof as evidence (GAP-P1, resolved; model
+# 6.5).
 
 metric functional_coverage on Core from port(Simulation)
   query "coverage --functional" unit % every 1d
