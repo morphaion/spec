@@ -23,6 +23,7 @@ This repository holds the conceptual specification and the white paper. The refe
 | Document | For | Contents |
 |---|---|---|
 | [White paper](docs/whitepaper.md) | Everyone, start here | The problem, the model, worked examples, architecture, prior art, formal appendix |
+| [Manifesto](docs/manifesto.md) | Everyone | Seven principles for turning ideas into change, for people and AI agents |
 | [Model specification](docs/model.md) | Implementers, researchers | Every concept, relation type, axiom, pattern and derivation rule |
 | [The Morph language](docs/language.md) | Implementers, modellers | Writing Morphaion definitions as code: syntax, grammar, toolchain |
 | [Semantics](docs/semantics.md) | Implementers, researchers | Event order and replay, evaluation, concurrency, process results, outcomes, and which guarantee comes from where |
