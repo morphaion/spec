@@ -59,7 +59,7 @@ metric worst_slack_ps on Core from port(StaticTiming)
   query "report_worst_slack" unit ps every 1d
 
 requirement TimingClosure on Core {
-  require worst_slack_ps >= 0 ps
+  require worst_slack_ps >= 0
   because "No negative slack at 500 MHz"
 }
 # GAP-P3: the rule must hold *for each corner* (slow-hot, fast-cold,

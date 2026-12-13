@@ -220,7 +220,13 @@ AndExpr         ::= NotExpr ( 'and' NotExpr )*
 NotExpr         ::= 'not' NotExpr
                   | Comparison
 
-Comparison      ::= Sum ( CompareOp Sum | 'not'? 'in' Path )? Temporal?
+Comparison      ::= Sum ( CompareOp Sum | 'not'? 'in' Path | 'in' Window )? Temporal?
+
+/* A time within a recent window that ends at a reference time (default:
+   now). LL(2): 'in' followed by 'last' is a window, so a path may not start
+   with 'last' in this position.
+     o.valid_at in last 30s before valid_at */
+Window          ::= 'last' Duration ( 'before' Sum )?
 
 Sum             ::= Product ( ( '+' | '-' ) Product )*
 
@@ -252,10 +258,12 @@ Primary         ::= Literal
    The aggregate names are reserved, so 'sum (' always starts an aggregate.
    'exists' is true when the generator yields at least one element that
    meets 'where'; its value expression names the element. 'count(...) >= 1'
-   says the same, but 'exists' states the intent.
+   says the same, but 'exists' states the intent. 'every' is true when every
+   element meets 'where' (the dual of 'exists'; 'every' followed by '(' starts
+   an aggregate, while 'every' followed by a duration is a kind keyword).
    LL(2): inside, 'for' followed by a name starts the generator, 'for'
    followed by a duration is a temporal operator of the expression. */
-Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' | 'exists' )
+Aggregate       ::= ( 'sum' | 'count' | 'min' | 'max' | 'avg' | 'exists' | 'every' )
                     '(' Expr 'for' Name 'in' Path ( 'where' Expr )?
                     ( 'over' 'last' Duration )? ')'
 
@@ -396,7 +404,7 @@ Reserved        ::= 'module'  | 'import'
                   | 'type'    | 'extend'      | 'event'
                   | 'relate'  | 'rule'        | 'derive'
                   | 'sum'     | 'count'       | 'min'     | 'max'     | 'avg'
-                  | 'exists'
+                  | 'exists'   | 'every'
                   | 'and'     | 'or'          | 'not'
                   | 'self'    | 'none'        | 'true'    | 'false'
                   | FutureReserved
@@ -739,12 +747,17 @@ ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
 
 /* Clauses this package adds to rules, requirements and invariants.
    'permit' names a state the rules must leave room for: checked for
-   consistency like a requirement, never enforced on the state. */
+   consistency like a requirement, never enforced on the state.
+   'require judgement by' names the actors who judge a qualitative
+   requirement (language "Needs judgement"). LL(2): 'require' followed by
+   'judgement' starts this clause, so a path may not start with 'judgement'
+   directly after 'require'. */
 RuleClauseExt   ::= 'source' Expr
                   | 'waivable' 'by' Actor ( ',' Actor )*
                   | 'rank' Name
                   | 'prevails' 'over' QName ( ',' QName )*
                   | 'permit' Expr ( 'when' Expr )?
+                  | 'require' 'judgement' 'by' Actor ( ',' Actor )*
 
 /* How rules outrank each other when they conflict. Ranks are listed from
    highest to lowest; 'then' adds specificity and recency, in the order

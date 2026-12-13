@@ -16,6 +16,9 @@ type Bill : Request {
   transition vetoed   -> adopted  { by Parliament }       # override
 }
 
+# The report's attachment: the text of the plan, recorded as evidence.
+event PlanText { bill: Bill }
+
 rule BillSponsors on Bill {
   require count(sponsors) >= 20
   because "A bill needs twenty sponsoring members"
@@ -42,7 +45,7 @@ process Legislation v1 for Bill {
   step submit     by role(Member)
   step committee  by role(CommitteeChair)  moves submitted -> in_committee
   step report     by role(CommitteeChair)  moves in_committee -> on_floor
-                  attaches plan(text)                                # see below
+                  records PlanText                                   # see below
   step vote       by Parliament            requires SimpleMajority
                                            moves on_floor -> adopted
   first {

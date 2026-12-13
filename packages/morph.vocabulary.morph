@@ -2,6 +2,19 @@
 
 module morph.vocabulary layer 2 owner role(MorphMaintainer)
 
+# A claim: a named statement, where it is stated and the sources it rests
+# on. Claims are checked for their sources, never for truth.
+#   claim C1_ChangeIsOperation "Changing a process and running it are the same concept" {
+#     stated in  section("6")
+#     source     doc("reviews/technical-review.md", "Summary")
+#   }
+kind claim "A named statement, with where it is stated and its sources" {
+  header name: DeclName text: String
+  many   stated in: list of Expr
+  many   source: list of Expr
+  native morph.vocabulary.claim v1
+}
+
 #   correspond sales.Customer to support.Customer as narrower
 #     because "Every sales customer can open tickets; most ticket openers have no contract"
 kind correspond "How a name in one module relates to a name in another" {

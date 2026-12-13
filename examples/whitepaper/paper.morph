@@ -14,6 +14,7 @@ module whitepaper
 import morph.lifecycle
 import morph.rules
 import morph.governance
+import morph.vocabulary
 
 type Paper : Component {
   version:   Text
@@ -35,22 +36,22 @@ type Reviewer : Actor { }
 
 # The central claim, in the review's words (adopted by the project):
 claim C0_ThreePrimitives "The structure, behaviour, changes, goals, outcomes and evolution of a system can be modelled consistently and verifiably with only three primitives" {
-  stated_in  section("Abstract"), section("3.1")
+  stated in  section("Abstract"), section("3.1")
   source     doc("reviews/2026-12-07-technical-review.md", "Summary")
 }
 
 # The three contributions of section 6:
 claim C1_ChangeIsOperation "Changing a process and running it are the same concept, a request" {
-  stated_in  section("6")
+  stated in  section("6")
 }
 claim C2_SelfChanging "The model can change its own definitions, and the past stays judged by the rules of its time" {
-  stated_in  section("6")
+  stated in  section("6")
 }
 claim C3_AgentsFirstClass "Agents act under the same rules as people; what they produce stays proposed until approved" {
-  stated_in  section("6")
+  stated in  section("6")
 }
 claim C4_AgentContext "Agents given the model's context do better work" {
-  stated_in  section("1"), section("7")
+  stated in  section("1"), section("7")
 }
 
 # GAP-A1: the claims form an argument. C0 rests on C1 and C2 among

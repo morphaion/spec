@@ -63,6 +63,7 @@ A duration is written in fixed units (`ms`, `s`, `m`, `h`, `d`, `w`), in calenda
 - **Fixed units** have one length: a day is 24 hours of elapsed time, a week seven days. In a calendar (`within 2d in BusinessDays`) they count only the time the calendar covers.
 - **Calendar units** have none: a month is 28 to 31 days, a year 365 or 366. Added to a moment, they move it on the calendar: `t + 1mo` is the same day of the next month, or its last day if that month is shorter (31 January + 1mo = 28 or 29 February), and `t + 1y` the same date a year later (29 February + 1y = 28 February). The months are added first, then the fixed part.
 - **Value.** A duration is a pair (*months*, *fixed length*), with `y` = 12 `mo`. Sums and multiples by a constant work on each part, so they stay linear.
+- **Windows.** `t in last d before e` holds when the moment `t` lies in the `d` before the moment `e` (default: now); `d` is a duration and both ends are fixed when the check runs. Calendar units move the window's start by the calendar, as `t + 1mo` does.
 - **Comparison.** Two durations whose parts are of one sort (both calendar, or both fixed) are compared by their parts: `retention >= 10y` and `retention <= 5y` are 120 ≤ *months* ≤ 60, a conflict the check of 2.4 finds. A comparison that mixes the sorts (`10y` against `3650d`) is decided at the moment the duration starts from, when there is one; without one it holds only if it holds from every start, and is otherwise unknown.
 
 ## 2. Evaluation

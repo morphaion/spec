@@ -106,7 +106,7 @@ invariant NoWarfarinWithNsaid on Patient {
 
 rule MetforminRenalLimit on Prescription {
   rank    safety
-  when    medication.substance = metformin and patient.egfr < 30 ml_min
+  when    medication.substance = metformin and patient.egfr < 30
   require status = stopped
   because "Metformin is stopped when kidney function is very low (illustrative)"
 }

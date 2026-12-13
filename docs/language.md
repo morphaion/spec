@@ -562,7 +562,7 @@ derive split_order(r: PurchaseRequest) {
 }
 ```
 
-`sum`, `count`, `min`, `max`, `avg` and `exists` are reserved words; `exists(x for x in xs where c)` is true when some element meets the condition. Two variables are never multiplied, a divisor is always a constant, and an aggregate never depends on itself; within those limits every condition stays decidable.
+`sum`, `count`, `min`, `max`, `avg`, `exists` and `every` are reserved words; `exists(x for x in xs where c)` is true when some element meets the condition, and `every(x for x in xs where c)` when every element does. A time can also be compared with a recent window that ends at a reference time: `o.valid_at in last 30s before valid_at` (`before` defaults to now). Two variables are never multiplied, a divisor is always a constant, and an aggregate never depends on itself; within those limits every condition stays decidable.
 
 ### Metrics
 
@@ -1013,7 +1013,7 @@ Expr        ::= AndExpr ( 'or' AndExpr )*
 Points worth knowing:
 
 - **Line breaks carry no meaning.** Layout is left to `morph fmt`.
-- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `relate`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`, `exists`) are reserved. A few more are reserved for future use, with no meaning yet, so that the kernel can grow without breaking models that used them as names: `package`, `use`, `export`, `public`, `private`, `let`, `assert`, `scenario`, `fact`, `implies`, `xor`, `unknown`, `always` and `eventually` (grammar B.6). Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
+- **Few reserved words, and a fixed set.** Only the words that start a kernel definition (`module`, `import`, `type`, `extend`, `event`, `relate`, `rule`, `derive`) and the fixed words of expressions (`and`, `or`, `not`, `self`, `none`, `true`, `false`, and the aggregates `sum`, `count`, `min`, `max`, `avg`, `exists`, `every`) are reserved. A few more are reserved for future use, with no meaning yet, so that the kernel can grow without breaking models that used them as names: `package`, `use`, `export`, `public`, `private`, `let`, `assert`, `scenario`, `fact`, `implies`, `xor`, `unknown`, `always` and `eventually` (grammar B.6). Every other keyword is contextual, including every keyword of every kind: `by`, `when`, `close` or `clock` are keywords only where a kind expects them, so a field may still be called `by`. `kind` and `internal` start a definition only at the top of a file, so they are contextual as well (`author.kind = agent` still works). A package never adds a reserved word.
 - **LL(2).** Two tokens of lookahead are always enough, which keeps the parser and the language server simple.
 - **Comments** start with `#` and run to the end of the line.
 

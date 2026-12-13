@@ -75,7 +75,7 @@ process TapeOutFlow v1 for TapeOut {
 request CHG-212 "Shorten the multiply path" {
   affects  execute
   must     TimingClosure, ISA_ADD
-  expects  worst_slack_ps >= 20 ps within 30d of done
+  expects  worst_slack_ps >= 20 within 30d of done
   assumes  "The multiplier, not the forwarding mux, sets the critical path"
              tested against baseline
   owner    @arch-lead

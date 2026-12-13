@@ -45,7 +45,7 @@ event ConsentGiven   { patient: Patient  for: Text }
 event ConsentRevoked { patient: Patient  for: Text }
 
 derive consents(p: Patient, purpose: Text) {
-  ConsentGiven(p, purpose) and not later ConsentRevoked(p, purpose)
+  ConsentGiven(p, purpose) and not ConsentRevoked(p, purpose)
 }
 
 rule TreatWithConsent on TreatmentPlan {

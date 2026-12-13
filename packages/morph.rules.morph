@@ -26,6 +26,14 @@ kind satisfies "The requirements a rule or step implements"
   native morph.rules.satisfies v1
 }
 
+# A qualitative requirement: a human judgement, not a check the machine can
+# make. Reported as needing judgement, with its owners and the date of the
+# last approval (language, "Needs judgement"). Never checked for consistency.
+kind judgement "A requirement that named actors judge" in rule {
+  header by judges: list of Actor
+  native morph.rules.judgement v1
+}
+
 kind exclude "A decision that requirements do not apply, with its reason" {
   header requirements: list of QName because reason: String
   native morph.rules.exclude v1
