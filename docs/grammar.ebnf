@@ -748,16 +748,15 @@ ExcludeDef      ::= 'exclude' QName ( ',' QName )* 'because' String
 /* Clauses this package adds to rules, requirements and invariants.
    'permit' names a state the rules must leave room for: checked for
    consistency like a requirement, never enforced on the state.
-   'require judgement by' names the actors who judge a qualitative
-   requirement (language "Needs judgement"). LL(2): 'require' followed by
-   'judgement' starts this clause, so a path may not start with 'judgement'
-   directly after 'require'. */
+   'judgement by' names the actors who judge a qualitative requirement
+   (language "Needs judgement"). It is written in place of a rule's
+   'require', so it needs no lookahead beyond its own keyword. */
 RuleClauseExt   ::= 'source' Expr
                   | 'waivable' 'by' Actor ( ',' Actor )*
                   | 'rank' Name
                   | 'prevails' 'over' QName ( ',' QName )*
                   | 'permit' Expr ( 'when' Expr )?
-                  | 'require' 'judgement' 'by' Actor ( ',' Actor )*
+                  | 'judgement' 'by' Actor ( ',' Actor )*
 
 /* How rules outrank each other when they conflict. Ranks are listed from
    highest to lowest; 'then' adds specificity and recency, in the order

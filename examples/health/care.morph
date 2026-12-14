@@ -44,6 +44,9 @@ differential Cause for Encounter {
 event ConsentGiven   { patient: Patient  for: Text }
 event ConsentRevoked { patient: Patient  for: Text }
 
+# One consent per patient and purpose: a consent given again after a
+# revocation needs an ordering of the two events, which the grammar does
+# not have yet (spec#19 dropped 'later'; see the roadmap).
 derive consents(p: Patient, purpose: Text) {
   ConsentGiven(p, purpose) and not ConsentRevoked(p, purpose)
 }

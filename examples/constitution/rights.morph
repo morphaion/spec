@@ -10,13 +10,13 @@ import morph.rules
 
 rule Article12_Expression on Citizen {
   rank    constitution
-  require judgement by ConstitutionalCourt
+  judgement by ConstitutionalCourt
   because "Everyone may express opinions; limits need a law and must be proportionate"
 }
 
 rule Article15_PrivateLife on Citizen {
   rank    constitution
-  require judgement by ConstitutionalCourt
+  judgement by ConstitutionalCourt
   because "Personal data is processed only on the basis of a law"
 }
 

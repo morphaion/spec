@@ -17,7 +17,7 @@ type Bill : Request {
 }
 
 # The report's attachment: the text of the plan, recorded as evidence.
-event PlanText { bill: Bill }
+event PlanText { bill: Bill  plan: MorphFile }
 
 rule BillSponsors on Bill {
   require count(sponsors) >= 20
